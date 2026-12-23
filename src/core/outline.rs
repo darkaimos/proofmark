@@ -38,8 +38,8 @@ static INCLUDE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\\(?:include|inp
 /// Títulos de un documento con los de sus capítulos en el lugar que les toca, y el total de palabras.
 /// `read` da el texto de un archivo; lo que no se puede leer se salta.
 pub fn project(main: &Path, read: &dyn Fn(&Path) -> Option<String>) -> (Vec<(PathBuf, Heading)>, usize) {
-    let (mut found, mut words) = (Vec::new(), 0);
-    collect(main, main.parent().unwrap_or(main), read, 0, &mut found, &mut words);
+    let (mut found, mut words, mut own) = (Vec::new(), 0, Own::new());
+    collect(main, main.parent().unwrap_or(main), read, 0, &mut own, &mut found, &mut words);
     let min = found.iter().map(|(_, h)| h.level).min().unwrap_or(0);
     for (_, heading) in &mut found {
         heading.level -= min;
@@ -52,12 +52,13 @@ fn collect(
     root: &Path,
     read: &dyn Fn(&Path) -> Option<String>,
     depth: usize,
+    commands: &mut Own,
     found: &mut Vec<(PathBuf, Heading)>,
     words: &mut usize,
 ) {
     let Some(text) = read(file) else { return };
     *words += word_count(&text);
-    let mut own = raw_headings(&text).into_iter().peekable();
+    let mut own = raw_headings(&text, commands).into_iter().peekable();
     for (row, line) in text.lines().enumerate() {
         while let Some(heading) = own.next_if(|h| h.line as usize <= row) {
             found.push((file.to_path_buf(), heading));
@@ -67,16 +68,44 @@ fn collect(
             for c in INCLUDE.captures_iter(strip_comment(line)) {
                 let name = c[1].trim();
                 let name = if name.ends_with(".tex") { name.to_string() } else { format!("{name}.tex") };
-                collect(&root.join(name), root, read, depth + 1, found, words);
+                collect(&root.join(name), root, read, depth + 1, commands, found, words);
             }
         }
     }
 }
 
-fn raw_headings(text: &str) -> Vec<Heading> {
+/// Órdenes del propio documento que hacen de título, como `\\newcommand{\\apartado}[1]{\\section{#1}}`.
+type Own = std::collections::HashMap<String, u8>;
+
+static DEFINITION: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"\\(?:(?:re|provide)?newcommand|(?:New|Renew|Provide)DocumentCommand|def|titleformat|titlespacing)\*?\s*\{?\s*\\([A-Za-z]+)").unwrap()
+});
+static ANY: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\\([A-Za-z]+)\*?\s*(?:\[[^\]]*\])?\s*\{").unwrap());
+
+fn level_of(name: &str) -> Option<u8> {
+    Some(match name {
+        "part" => 0,
+        "chapter" => 1,
+        "section" => 2,
+        "subsection" | "frametitle" => 3,
+        "subsubsection" => 4,
+        _ => return None,
+    })
+}
+
+fn raw_headings(text: &str, own: &mut Own) -> Vec<Heading> {
     let mut found = Vec::new();
     for (row, line) in text.lines().enumerate() {
         let line = strip_comment(line);
+        // Definir una orden no es usarla.
+        if let Some(c) = DEFINITION.captures(line) {
+            let rest = &line[c.get(0).unwrap().end()..];
+            let level = HEADING.captures(rest).filter(|h| rest[h.get(0).unwrap().end()..].contains("#1"));
+            if let Some(level) = level.and_then(|h| level_of(&h[1])) {
+                own.insert(c[1].to_string(), level);
+            }
+            continue;
+        }
         let mut add = |level: u8, open: usize| {
             if let Some(title) = braced(&line[open..]) {
                 let title = COMMAND.replace_all(title, "").replace(['{', '}', '$'], "").trim().to_string();
@@ -85,15 +114,10 @@ fn raw_headings(text: &str) -> Vec<Heading> {
                 }
             }
         };
-        for c in HEADING.captures_iter(line) {
-            let level = match &c[1] {
-                "part" => 0,
-                "chapter" => 1,
-                "section" => 2,
-                "subsection" | "frametitle" => 3,
-                _ => 4,
-            };
-            add(level, c.get(0).unwrap().end() - 1);
+        for c in ANY.captures_iter(line) {
+            if let Some(level) = level_of(&c[1]).or_else(|| own.get(&c[1]).copied()) {
+                add(level, c.get(0).unwrap().end() - 1);
+            }
         }
         for m in FRAME.find_iter(line) {
             add(3, m.end() - 1);
@@ -143,11 +167,18 @@ mod tests {
     #[test]
     fn finds_headings_with_nested_braces() {
         let text = "\\section{Uno \\textbf{dos}}\n% \\section{no}\n\\subsection*[c]{Tres}\n100\\% \\section{Cuatro}";
-        let h = raw_headings(text);
+        let h = raw_headings(text, &mut Own::new());
         assert_eq!(h.len(), 3);
         assert_eq!((h[0].level, h[0].title.as_str(), h[0].line), (2, "Uno dos", 0));
         assert_eq!((h[1].level, h[1].title.as_str(), h[1].line), (3, "Tres", 2));
         assert_eq!(h[2].title, "Cuatro");
+    }
+
+    #[test]
+    fn own_commands_can_be_headings() {
+        let text = "\\newcommand{\\apartado}[1]{\\section{#1}}\n\\renewcommand{\\section}[1]{\\textbf{#1}}\n\\apartado{Uno}\n\\section{Dos}\n\\textbf{\\apartado{Tres}}";
+        let titles: Vec<_> = raw_headings(text, &mut Own::new()).into_iter().map(|h| (h.level, h.title, h.line)).collect();
+        assert_eq!(titles, [(2, "Uno".to_string(), 2), (2, "Dos".to_string(), 3), (2, "Tres".to_string(), 4)]);
     }
 
     #[test]

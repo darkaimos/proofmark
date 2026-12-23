@@ -3,7 +3,7 @@ name = "tinta"
 description = "Editor de LaTeX de escritorio, libre y gratuito"
 license = "MIT"
 authors = ["Dabi"]
-version = "0.1.0-rc.1"
+version = "0.1.0-rc.2"
 edition = "2024"
 rust-version = "1.100"
 
@@ -18,6 +18,7 @@ hayro = "0.10"
 image = { version = "0.25", default-features = false, features = ["bmp", "gif", "jpeg", "png", "tiff", "webp"] }
 lsp-types = "*"
 regex = "1"
+encoding_rs = "0.8"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 smallvec = "1"

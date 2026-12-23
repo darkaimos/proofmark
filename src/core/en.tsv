@@ -5,7 +5,6 @@ Ya hay un documento llamado «{}».	There is already a document called “{}”.
 No se pudo crear: {}	Couldn't create it: {}
 Abrir	Open
 No se pudo abrir el selector: {}	Couldn't open the file picker: {}
-Este archivo no está en UTF-8. Conviértelo antes de editarlo para no estropearlo.	This file isn't UTF-8. Convert it before editing so it doesn't get damaged.
 No se pudo leer: {}	Couldn't read it: {}
 No se ha cerrado porque sus cambios no se pudieron guardar.	It wasn't closed because its changes couldn't be saved.
 {} (copia sin guardar {}).{}	{} (unsaved copy {}).{}
@@ -141,7 +140,7 @@ Hay una orden que LaTeX no conoce: revisa si está bien escrita o si falta un pa
 LaTeX no conoce \{}. ¿Querías escribir \{}?	LaTeX doesn't know \{}. Did you mean \{}?
 Este tipo de documento no tiene capítulos: usa \section, o cambia la clase a report o book.	This kind of document has no chapters: use \section, or change the class to report or book.
 El entorno «{}» necesita el paquete {}.	The “{}” environment needs the {} package.
-Hay un símbolo matemático fuera de una fórmula. Ponlo entre $…$; si es un guion bajo normal, escribe \_.	There's a math symbol outside a formula. Put it between $…$; for a plain underscore, write \_.
+Hay un símbolo matemático fuera de una fórmula. Ponlo entre $…$.	There is a math symbol outside a formula. Put it between $…$.
 Falta el paquete {}. Comprueba el nombre en \usepackage.	The package {} is missing. Check the name in \usepackage.
 No existe la clase {}. Comprueba el nombre en \documentclass.	The class {} doesn't exist. Check the name in \documentclass.
 No encuentro «{}». Comprueba el nombre y que esté dentro de la carpeta del proyecto.	Can't find “{}”. Check the name, and that it's inside the project folder.
@@ -407,3 +406,30 @@ Carta	Letter
 Carta formal con remitente y asunto	Formal letter with sender and subject
 En blanco	Blank
 Lo mínimo para empezar a escribir	The bare minimum to start writing
+Antes de cerrarlo, elige arriba qué hacer con este archivo.	Before closing it, choose above what to do with this file.
+Este archivo ya no está en el disco.	This file is no longer on disk.
+Guardarlo otra vez	Save it again
+Cerrarlo	Close it
+«{}» usa una codificación antigua	“{}” uses an old text encoding
+Hay que pasarlo a UTF-8 para editarlo. Se guarda una copia del original al lado, terminada en «.original».	It has to be converted to UTF-8 before editing. A copy of the original is kept next to it, ending in “.original”.
+Convertir y abrir	Convert and open
+También se ha cambiado el nombre donde se usaba en el documento.	The name was also updated where the document used it.
+PDF guardado, pero no tiene los últimos cambios: aún no han compilado bien.	PDF saved, but without your latest changes: they have not compiled successfully yet.
+No se pudo guardar: {}	Could not save: {}
+Falta \end{document} al final del documento.	\end{document} is missing at the end of the document.
+El documento está vacío. Escribe algo después de \begin{document} y saldrá el PDF.	The document is empty. Write something after \begin{document} and the PDF will appear.
+Falta \end{{}}: el entorno se abre en la línea {} y no se cierra.	\end{{}} is missing: the environment opens on line {} and is never closed.
+«{}» se abre en la línea {} y aquí se cierra «{}». Tienen que llevar el mismo nombre.	“{}” opens on line {} but “{}” is closed here. Both names must match.
+La opción «{}» no existe en ese paquete. Revisa cómo está escrita.	That package has no option “{}”. Check the spelling.
+Falta \end{{}}.	\end{{}} is missing.
+La fuente del documento no tiene estos caracteres y no salen en el PDF: {}	The document font lacks these characters, so they are missing from the PDF: {}
+Lo que va detrás de % es un comentario y no sale en el PDF. Si es un porcentaje, escribe \%.	Everything after % is a comment and does not appear in the PDF. For a percentage, write \%.
+El carácter # tiene un significado especial. Para escribirlo tal cual usa \#.	The # character is special. To print it, use \#.
+Este \item está fuera de una lista. Ponlo entre \begin{itemize} y \end{itemize}.	This \item is outside a list. Put it between \begin{itemize} and \end{itemize}.
+Un \left( no tiene su \right). Tienen que ir los dos en la misma fórmula.	A \left( has no matching \right). Both must be in the same formula.
+Hay un \right) sin su \left( delante.	There is a \right) without a \left( before it.
+Esta línea tiene que ir antes de \begin{document}.	This line must go before \begin{document}.
+Falta una medida o no tiene unidad. Por ejemplo: 2cm, 12pt o 0.5\textwidth.	A length is missing or has no unit. For example: 2cm, 12pt or 0.5\textwidth.
+La bibliografía sale vacía: no se ha citado nada con \cite o no se encuentra el archivo .bib.	The bibliography is empty: nothing was cited with \cite, or the .bib file was not found.
+Una figura o tabla no puede ir dentro de otro recuadro. Sácala fuera.	A figure or table cannot go inside another box. Move it out.
+El guion bajo solo se usa en fórmulas. Para escribirlo tal cual usa \_.	The underscore is only for formulas. To print it, use \_.

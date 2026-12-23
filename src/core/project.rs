@@ -226,6 +226,86 @@ pub fn import_image_bytes(root: &Path, name: &str, ext: &str, bytes: Vec<u8>) ->
 }
 
 /// Minúsculas, sin acentos ni espacios.
+/// Adapta las menciones a un archivo o carpeta que cambia de nombre: `\\input{…}`,
+/// `\\includegraphics{…}`, la bibliografía… `base` es la carpeta del documento principal
+/// y `file` el archivo donde está el texto. `None` si no hay nada que cambiar.
+pub fn rename_mentions(text: &str, base: &Path, file: &Path, from: &Path, to: &Path) -> Option<String> {
+    static MENTION: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
+        regex::Regex::new(r"(?m)(\\(?:input|include|subfile|includegraphics|includepdf|bibliography|addbibresource|lstinputlisting)\*?(?:\[[^\]]*\])?\{)([^{}]+)\}|(^%\s*![Tt][Ee][Xx]\s+root\s*=\s*)(\S.*)$").unwrap()
+    });
+    let replaced = |mention: &str, base: &Path| -> Option<String> {
+        let clean = mention.trim();
+        let path = clean_join(base, clean);
+        let rest = match path.strip_prefix(from) {
+            Ok(rest) => to.join(rest),
+            // Casi siempre se escribe sin la extensión.
+            Err(_) if Path::new(clean).extension().is_none() && path == from.with_extension("") => to.with_extension(""),
+            Err(_) => return None,
+        };
+        // Se conserva la forma en que estaba escrito: solo cambia la parte que lleva el nombre.
+        let depth = from.components().count().checked_sub(base_depth(base, clean))?;
+        let mut parts: Vec<String> = clean.split('/').map(String::from).collect();
+        let new = rest.components().nth(from.components().count() - 1)?.as_os_str().to_string_lossy().into_owned();
+        *parts.get_mut(depth.checked_sub(1)?)? = new;
+        Some(parts.join("/"))
+    };
+    let mut changed = false;
+    let out = MENTION.replace_all(text, |c: &regex::Captures| {
+        if let Some(open) = c.get(1) {
+            let names: Vec<String> = c[2]
+                .split(',')
+                .map(|name| match replaced(name, base) {
+                    Some(new) => {
+                        changed = true;
+                        new
+                    }
+                    None => name.to_string(),
+                })
+                .collect();
+            return format!("{}{}}}", open.as_str(), names.join(","));
+        }
+        match replaced(&c[4], file.parent().unwrap_or(base)) {
+            Some(new) => {
+                changed = true;
+                format!("{}{new}", &c[3])
+            }
+            None => c[0].to_string(),
+        }
+    });
+    let out = out.into_owned();
+    changed.then_some(out)
+}
+
+/// Une y resuelve `.` y `..` sin tocar el disco: el archivo puede haber cambiado ya de nombre.
+fn clean_join(base: &Path, relative: &str) -> PathBuf {
+    let mut out = base.to_path_buf();
+    for part in relative.split('/') {
+        match part {
+            "" | "." => {}
+            ".." => {
+                out.pop();
+            }
+            _ => out.push(part),
+        }
+    }
+    out
+}
+
+/// Cuántas partes de la ruta completa no salen en `relative`, contando sus `..` como partes.
+fn base_depth(base: &Path, relative: &str) -> usize {
+    clean_join(base, relative).components().count().saturating_sub(relative.split('/').count())
+}
+
+/// Lee un texto antiguo de Windows y lo pasa a UTF-8, junto con la orden que declara su codificación.
+pub fn from_legacy(bytes: &[u8]) -> String {
+    let (text, _, _) = encoding_rs::WINDOWS_1252.decode(bytes);
+    let mut text = text.into_owned();
+    for old in ["latin1", "latin9", "ansinew", "cp1252"] {
+        text = text.replace(&format!("[{old}]{{inputenc}}"), "[utf8]{inputenc}");
+    }
+    text
+}
+
 pub fn slug(text: &str) -> String {
     let mut out = String::new();
     for c in text.to_lowercase().chars() {
@@ -265,6 +345,30 @@ mod tests {
         for active in ["cap/uno.tex", "cap/dos.tex", "a.tex", "tesis.tex"] {
             assert_eq!(main_file(&root, Some(&root.join(active)), &entries), tesis, "{active}");
         }
+    }
+
+    #[test]
+    fn renaming_updates_the_mentions() {
+        let (root, main) = (Path::new("/d"), Path::new("/d/main.tex"));
+        let run = |text: &str, from: &str, to: &str| rename_mentions(text, root, main, Path::new(from), Path::new(to));
+        assert_eq!(
+            run("\\include{cap/uno} \\input{cap/uno.tex} \\input{cap/unos}", "/d/cap/uno.tex", "/d/cap/dos.tex").unwrap(),
+            "\\include{cap/dos} \\input{cap/dos.tex} \\input{cap/unos}"
+        );
+        assert_eq!(run("\\input{./cap/uno}", "/d/cap", "/d/partes").unwrap(), "\\input{./partes/uno}");
+        assert_eq!(
+            run("\\includegraphics[width=2cm]{img/a.png}\\bibliography{x, refs}", "/d/refs.bib", "/d/citas.bib").unwrap(),
+            "\\includegraphics[width=2cm]{img/a.png}\\bibliography{x,citas}"
+        );
+        assert_eq!(run("\\textbf{cap/uno}", "/d/cap/uno.tex", "/d/cap/dos.tex"), None);
+        let chapter = Path::new("/d/cap/uno.tex");
+        let text = rename_mentions("% !TeX root = ../main.tex\nhola", root, chapter, main, Path::new("/d/tesis.tex"));
+        assert_eq!(text.unwrap(), "% !TeX root = ../tesis.tex\nhola");
+    }
+
+    #[test]
+    fn old_encodings_are_converted() {
+        assert_eq!(from_legacy(b"\\usepackage[latin1]{inputenc} a\xf1o \x80"), "\\usepackage[utf8]{inputenc} año €");
     }
 
     #[test]
@@ -309,8 +413,19 @@ pub fn package_insertion(text: &str, name: &str) -> Option<(usize, String)> {
     let mut after_last = None;
     let mut after_class = None;
     let mut offset = 0;
+    // Dentro de un `\\if…` solo se cargaría con uno de los motores.
+    let mut inside = 0usize;
     for raw in preamble.split_inclusive('\n') {
         let line = strip_comment(raw);
+        let word = line.trim_start();
+        if word.starts_with("\\if") {
+            inside += 1;
+        }
+        if inside > 0 {
+            inside -= line.matches("\\fi").filter(|_| !line.contains("\\file")).count().min(inside);
+            offset += raw.len();
+            continue;
+        }
         if line.contains("\\usepackage") {
             let loaded = line.rsplit('{').next().unwrap_or("").split('}').next().unwrap_or("");
             if loaded.split(',').any(|p| p.trim() == name) {
@@ -340,5 +455,7 @@ mod package_tests {
         assert_eq!(&text[at..at + 6], "\\begin");
         assert_eq!(what, "\\usepackage{booktabs}\n");
         assert!(package_insertion("un capítulo suelto", "x").is_none());
+        let text = "\\documentclass{article}\n\\usepackage{iftex}\n\\ifpdftex\n\\usepackage{helvet}\n\\else\n\\usepackage{fontspec}\n\\fi\n\\begin{document}";
+        assert!(text[package_insertion(text, "booktabs").unwrap().0..].starts_with("\\ifpdftex"));
     }
 }

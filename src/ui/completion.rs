@@ -18,11 +18,23 @@ pub const LANGUAGE: &str = "latex";
 pub fn init(cx: &mut App) {
     // Sin comillas ni apóstrofos: en prosa cerrarlos solos molesta más que ayuda.
     let pairs = [("{", "}"), ("[", "]"), ("(", ")")];
+    // Las parejas con barra van aparte: `\\(` se cierra con `\\)`, no con `)`.
+    let closing = [
+        ("\\left(", "\\right)"),
+        ("\\left[", "\\right]"),
+        ("\\(", "\\)"),
+        ("\\[", "\\]"),
+        ("\\{", "\\}"),
+        ("{", "}"),
+        ("[", "]"),
+        ("(", ")"),
+        ("$", "$"),
+    ];
     set_language_config(
         LANGUAGE,
         LanguageConfig::default()
             .brackets(pairs.map(|(a, b)| BracketPair::new(a, b)))
-            .auto_closing_pairs(pairs.iter().map(|(a, b)| AutoClosingPair::new(*a, *b)).chain([AutoClosingPair::new("$", "$")])),
+            .auto_closing_pairs(closing.map(|(a, b)| AutoClosingPair::new(a, b))),
         cx,
     );
 }

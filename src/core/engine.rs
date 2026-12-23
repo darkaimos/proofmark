@@ -187,12 +187,14 @@ pub fn compile(
         }
     };
 
+    super::diagnose::refine(&mut issues, main, &super::diagnose::sources(main, &source));
     super::fixes::assign(&mut issues, &source, |file| std::fs::read_to_string(file).ok());
 
     // Tectonic termina «bien» aunque haya seguido adelante tras un error.
     let ok = status.success() && !issues.iter().any(|i| i.severity == Severity::Error);
     if !ok && !issues.iter().any(|i| i.severity == Severity::Error) {
         issues.insert(0, unknown_failure(&text));
+        super::diagnose::refine(&mut issues, main, &super::diagnose::sources(main, &source));
     }
     let fresh = modified(&pdf_path).is_some_and(|m| Some(m) != previous) || ok;
     let pdf = fresh.then(|| std::fs::read(&pdf_path).ok()).flatten().filter(|b| b.starts_with(b"%PDF"));

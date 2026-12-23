@@ -68,6 +68,7 @@ mod tests {
     #[test]
     fn nothing_is_left_untranslated() {
         let call = regex::Regex::new(r#"(?s)\bt[fn]?\(\s*"((?:[^"\\]|\\.)*)""#).unwrap();
+        let plain = regex::Regex::new(r#"\.(?:label|title|child|tooltip|placeholder|ok_text|cancel_text|description)\("([^"]*[A-Za-z]{3}[^"]*)"\)"#).unwrap();
         let mut seen: Vec<String> = Vec::new();
         for file in ["src/ui", "src/core"] {
             for entry in std::fs::read_dir(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(file)).unwrap() {
@@ -76,6 +77,8 @@ mod tests {
                     continue;
                 }
                 let text = std::fs::read_to_string(path).unwrap();
+                let loose: Vec<_> = plain.captures_iter(&text).map(|c| c[1].to_string()).filter(|s| s != "Tinta").collect();
+                assert!(loose.is_empty(), "sin pasar por t(): {loose:?}");
                 seen.extend(call.captures_iter(&text).map(|c| c[1].replace("\\\\", "\\").replace("\\\"", "\"")));
             }
         }

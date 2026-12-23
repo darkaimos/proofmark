@@ -1,6 +1,7 @@
 //! Lógica sin interfaz: todo lo que hay aquí se puede probar sin abrir una ventana.
 
 pub mod complete;
+pub mod diagnose;
 pub mod engine;
 pub mod fixes;
 pub mod i18n;

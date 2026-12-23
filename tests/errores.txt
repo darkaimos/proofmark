@@ -1,0 +1,132 @@
+llave sin cerrar
+Hola \textbf{mundo
+
+otro párrafo
+=====
+llave de más
+Hola mundo} y más
+=====
+entorno sin cerrar
+\begin{itemize}
+\item uno
+=====
+end equivocado
+\begin{itemize}
+\item uno
+\end{enumerate}
+=====
+dólar sin cerrar
+El precio $x es alto
+
+nuevo párrafo
+=====
+guion bajo en texto
+mi_archivo
+=====
+ampersand suelto
+Pérez & Hijos
+=====
+almohadilla
+el #1
+=====
+imagen inexistente
+\documentclass{article}
+\usepackage{graphicx}
+\begin{document}
+\includegraphics{noexiste.png}
+\end{document}
+=====
+input inexistente
+\input{noexiste}
+=====
+include inexistente
+\include{noexiste}
+Hola
+=====
+paquete inexistente
+\documentclass{article}
+\usepackage{paquetequenoexiste}
+\begin{document}
+Hola
+\end{document}
+=====
+clase inexistente
+\documentclass{clasequenoexiste}
+\begin{document}
+Hola
+\end{document}
+=====
+ref sin definir
+Ver \ref{nada} y \cite{nadie}.
+=====
+item fuera de lista
+\item hola
+=====
+sin begin document
+CRUDO
+\documentclass{article}
+Hola
+=====
+sin end document
+CRUDO
+\documentclass{article}
+\begin{document}
+Hola
+=====
+texto tras tabla: columnas de más
+\begin{tabular}{ll}
+a & b & c \\
+\end{tabular}
+=====
+fraccion fuera de mate
+\frac{1}{2} y \alpha
+=====
+doble superíndice
+$x^2^3$
+=====
+left sin right
+$\left( x $
+=====
+emoji y cirílico
+Hola 😀 привет 中文
+=====
+opcion babel mala
+\documentclass{article}
+\usepackage[klingonio]{babel}
+\begin{document}
+Hola
+\end{document}
+=====
+dos end document vacio
+CRUDO
+\documentclass{article}
+\begin{document}
+\end{document}
+=====
+bibliografía inexistente
+\cite{a}
+\bibliographystyle{plain}
+\bibliography{noexiste}
+=====
+verbatim sin cerrar
+\begin{verbatim}
+hola
+=====
+usepackage tras begin
+\usepackage{amsmath}
+Hola
+=====
+etiqueta repetida
+\section{A}\label{x}
+\section{B}\label{x}
+=====
+salto de línea sin línea
+\\
+Hola
+=====
+porcentaje olvidado
+El 50% de los casos
+=====
+overfull
+\hbox to 2cm{palabrasupercalifragilisticaespialidosaquenocabe}
+\noindent palabrasupercalifragilisticaespialidosaquenocabepalabrasupercalifragilisticaespialidosaquenocabepalabrasupercalifragilistica

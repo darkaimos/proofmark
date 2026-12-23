@@ -94,7 +94,7 @@ pub fn parse(log: &str, root: &Path) -> Vec<Issue> {
         } else if let Some(c) = FILE_LINE.captures(line) {
             let message = c[3].trim().to_string();
             // «==> Fatal error occurred» repite un error que ya se ha contado.
-            if !message.starts_with("==>") && !is_noise(&message) {
+            if !message.trim_start().starts_with("==>") && !is_noise(&message) {
                 push(
                     &mut issues,
                     Severity::Error,
@@ -105,7 +105,7 @@ pub fn parse(log: &str, root: &Path) -> Vec<Issue> {
                 );
             }
         } else if let Some(message) = line.strip_prefix("! ") {
-            if !message.starts_with("==>") && !is_noise(message) {
+            if !message.trim_start().starts_with("==>") && !is_noise(message) {
                 let line_no = lines[i + 1..]
                     .iter()
                     .take(12)
@@ -253,6 +253,7 @@ fn is_noise(message: &str) -> bool {
         "Label(s) may have changed",
         "There were undefined references",
         "There were undefined citations",
+        "There were multiply-defined labels",
         "Some font shapes were not available",
         "inputenc package ignored",
         "Emergency stop",
@@ -285,7 +286,7 @@ fn explain(message: &str, command: Option<&str>) -> Option<String> {
             None => t("Hay una orden que LaTeX no conoce: revisa si está bien escrita o si falta un paquete.").into(),
         }
     } else if has("Missing $ inserted") {
-        t("Hay un símbolo matemático fuera de una fórmula. Ponlo entre $…$; si es un guion bajo normal, escribe \\_.").into()
+        t("Hay un símbolo matemático fuera de una fórmula. Ponlo entre $…$.").into()
     } else if has("File") && has("not found") {
         match quoted() {
             Some(f) if f.ends_with(".sty") => tf("Falta el paquete {}. Comprueba el nombre en \\usepackage.", &[&f]),
@@ -325,6 +326,22 @@ fn explain(message: &str, command: Option<&str>) -> Option<String> {
         t("Falta un \\item dentro de la lista.").into()
     } else if has("There's no line here to end") {
         t("Sobra un salto de línea \\\\. Para separar párrafos deja una línea en blanco.").into()
+    } else if has("macro parameter character #") {
+        t("El carácter # tiene un significado especial. Para escribirlo tal cual usa \\#.").into()
+    } else if has("Lonely \\item") {
+        t("Este \\item está fuera de una lista. Ponlo entre \\begin{itemize} y \\end{itemize}.").into()
+    } else if has("Missing \\right") {
+        t("Un \\left( no tiene su \\right). Tienen que ir los dos en la misma fórmula.").into()
+    } else if has("Extra \\right") {
+        t("Hay un \\right) sin su \\left( delante.").into()
+    } else if has("Can be used only in preamble") {
+        t("Esta línea tiene que ir antes de \\begin{document}.").into()
+    } else if has("Illegal unit of measure") || has("Missing number") {
+        t("Falta una medida o no tiene unidad. Por ejemplo: 2cm, 12pt o 0.5\\textwidth.").into()
+    } else if has("Empty `thebibliography'") {
+        t("La bibliografía sale vacía: no se ha citado nada con \\cite o no se encuentra el archivo .bib.").into()
+    } else if has("Not allowed in LR mode") || has("Not in outer par mode") {
+        t("Una figura o tabla no puede ir dentro de otro recuadro. Sácala fuera.").into()
     } else if has("Double superscript") || has("Double subscript") {
         t("Dos exponentes o subíndices seguidos. Agrúpalos con llaves: x^{a^{b}}.").into()
     } else if has("Unicode character") {

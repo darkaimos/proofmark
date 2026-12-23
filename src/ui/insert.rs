@@ -3,6 +3,7 @@
 use std::ops::Range;
 
 use crate::core::i18n::{t, tf};
+use crate::core::outline::strip_comment;
 
 #[derive(Clone, Debug)]
 pub enum Snippet {
@@ -19,6 +20,34 @@ pub fn apply(text: &str, selection: Range<usize>, snippet: &Snippet) -> (Range<u
     let selected = &text[selection.clone()];
     match snippet {
         Snippet::Wrap(open, close) => {
+            // Los espacios y saltos de los extremos se quedan fuera de las llaves.
+            let lead = selected.len() - selected.trim_start().len();
+            let selection = if selected.trim().is_empty() {
+                selection
+            } else {
+                selection.start + lead..selection.start + selected.trim_end().len()
+            };
+            let selected = &text[selection.clone()];
+            // LaTeX no admite un párrafo nuevo dentro de `\\textbf{…}`: se rodea cada uno.
+            if selected.lines().any(|l| l.trim().is_empty()) && !selected.is_empty() {
+                let mut out = String::new();
+                let mut block = String::new();
+                for line in selected.split_inclusive('\n').chain(["\n"]) {
+                    if !line.trim().is_empty() {
+                        block.push_str(line);
+                        continue;
+                    }
+                    let body = block.trim_end();
+                    if !body.is_empty() {
+                        out.push_str(&format!("{open}{body}{}{close}{}", after_comment(body), &block[body.len()..]));
+                    }
+                    block.clear();
+                    out.push_str(line);
+                }
+                out.pop();
+                let end = selection.start + out.len();
+                return (selection.clone(), out, selection.start..end);
+            }
             if let Some(inner) = selected.strip_prefix(open).and_then(|s| s.strip_suffix(close)) {
                 let end = selection.start + inner.len();
                 return (selection.clone(), inner.to_string(), selection.start..end);
@@ -33,7 +62,7 @@ pub fn apply(text: &str, selection: Range<usize>, snippet: &Snippet) -> (Range<u
                 }
             }
             let start = selection.start + open.len();
-            (selection.clone(), format!("{open}{selected}{close}"), start..start + selected.len())
+            (selection.clone(), format!("{open}{selected}{}{close}", after_comment(selected)), start..start + selected.len())
         }
         Snippet::Block(body) => block(text, selection.clone(), body, selected),
         Snippet::List(environment) => {
@@ -43,6 +72,12 @@ pub fn apply(text: &str, selection: Range<usize>, snippet: &Snippet) -> (Range<u
             block(text, selection, &format!("\\begin{{{environment}}}\n  {items}|\n\\end{{{environment}}}"), "")
         }
     }
+}
+
+/// Tras un comentario, la llave de cierre tiene que ir en otra línea o quedaría comentada.
+fn after_comment(text: &str) -> &'static str {
+    let last = text.lines().last().unwrap_or("");
+    if strip_comment(last).len() < last.len() { "\n" } else { "" }
 }
 
 fn block(text: &str, selection: Range<usize>, body: &str, selected: &str) -> (Range<usize>, String, Range<usize>) {
@@ -143,8 +178,10 @@ pub fn in_math(before: &str) -> bool {
     const BLOCKS: &[&str] = &["equation", "align", "gather", "multline", "math", "displaymath"];
     // Una línea en blanco cierra cualquier fórmula en línea.
     let paragraph = before.rsplit("\n\n").next().unwrap_or(before);
-    let dollars = paragraph.replace("\\\\", "").replace("\\$", "").replace("$$", "").matches('$').count();
-    if dollars % 2 == 1 {
+    // Los de un comentario no cuentan.
+    let paragraph = &paragraph.lines().map(strip_comment).collect::<Vec<_>>().join("\n");
+    let clean = paragraph.replace("\\\\", "").replace("\\$", "");
+    if clean.matches("$$").count() % 2 == 1 || clean.replace("$$", "").matches('$').count() % 2 == 1 {
         return true;
     }
     let open = |a: &str, b: &str| paragraph.rfind(a).is_some_and(|i| paragraph.rfind(b).is_none_or(|j| j < i));
@@ -184,6 +221,9 @@ mod tests {
         assert_eq!(run("a \\textbf{<b>} c", BOLD), "a <b> c");
         assert_eq!(run("a <\\textbf{b}> c", BOLD), "a <b> c");
         assert_eq!(run("ñ<>", BOLD), "ñ\\textbf{<>}");
+        assert_eq!(run("<uno % dos>\n", BOLD), "\\textbf{<uno % dos>\n}\n");
+        assert_eq!(run("a< b\n>c", BOLD), "a \\textbf{<b>}\nc");
+        assert_eq!(run("<uno\ndos\n\ntres\n>fin", BOLD), "<\\textbf{uno\ndos}\n\n\\textbf{tres}>\nfin");
     }
 
     #[test]
@@ -202,6 +242,9 @@ mod tests {
         assert!(!in_math("\\begin{equation}\nx\n\\end{equation}\nluego "));
         assert!(in_math("\\[ a"));
         assert!(!in_math("\\[ a \\] y"));
+        assert!(in_math("$$\nx = "));
+        assert!(!in_math("$$\nx\n$$\nfuera "));
+        assert!(!in_math("Coste % vale $5\naquí"));
     }
 
     #[test]

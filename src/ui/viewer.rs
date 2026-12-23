@@ -151,12 +151,17 @@ impl Viewer {
         let new = (old / BASE * factor).clamp(0.25, 4.0);
         // Pasa por el 100 % exacto en vez de rondarlo.
         let new = if (new - 1.0).abs() < 0.04 { 1.0 } else { new };
+        // Los márgenes no crecen con el zoom: se recuerda la página y a qué altura de ella se está.
+        let middle = f32::from(self.viewport.size.height) / 2.0;
+        let y = middle - f32::from(self.scroll.offset().y);
+        let tops = self.page_tops(old);
+        let page = tops.iter().rposition(|(top, _)| *top <= y).unwrap_or(0);
+        let within = tops.get(page).map_or(0.0, |(top, height)| (y - top) / height.max(1.0));
         self.zoom = Zoom::Factor(new);
         // Se mantiene en su sitio lo que está en el centro de la vista.
         let ratio = new * BASE / old;
-        let middle = self.viewport.size.height / 2.;
-        let offset = self.scroll.offset();
-        self.scroll.set_offset(point(offset.x * ratio, (offset.y - middle) * ratio + middle));
+        let place = self.page_tops(new * BASE).get(page).map_or(0.0, |(top, height)| top + within * height);
+        self.scroll.set_offset(point(self.scroll.offset().x * ratio, px((middle - place).min(0.0))));
         cx.notify();
     }
 
@@ -288,7 +293,8 @@ impl Viewer {
             .when(ready, |this| {
                 this.child(
                     div()
-                        .w(px(44.))
+                        .w(px(50.))
+                        .whitespace_nowrap()
                         .text_center()
                         .text_sm()
                         .text_color(cx.theme().muted_foreground)
@@ -351,8 +357,18 @@ impl Viewer {
             self.paint_missing(first..last.max(first + 1), scale * window.scale_factor(), cx);
         }
 
+        // Solo se montan las páginas cercanas; las demás son un hueco de su mismo tamaño.
+        let view_top = -f32::from(self.scroll.offset().y);
+        let height = f32::from(self.viewport.size.height).max(1.0);
+        let near = move |(top, h): (f32, f32)| top + h >= view_top - height && top <= view_top + 2.0 * height;
+        self.page_bounds.borrow_mut().retain(|page, _| tops.get(*page).is_some_and(|t| near(*t)));
+
         let mut column = v_flex().items_center().gap(px(GAP)).py(px(MARGIN)).px(px(MARGIN)).min_w_full();
         for (page, (w, h)) in document.sizes.iter().enumerate() {
+            if !near(tops[page]) {
+                column = column.child(div().flex_none().w(px(w * scale)).h(px(h * scale)));
+                continue;
+            }
             let bounds = self.page_bounds.clone();
             let highlight = self.highlight.filter(|a| a.page == page);
             column = column.child(

@@ -175,3 +175,34 @@ fn the_encoding_fix_keeps_the_fonts() {
     let fonts = String::from_utf8_lossy(&fonts.stdout).to_lowercase();
     assert!(fonts.contains("bold") && !fonts.contains("lmroman"), "{fonts}");
 }
+
+/// Cada despiste habitual sale una vez, con su línea y una explicación.
+#[test]
+#[ignore]
+fn common_mistakes_are_explained() {
+    for case in include_str!("errores.txt").split("=====\n") {
+        let (name, text) = case.split_once('\n').unwrap();
+        let text = match text.strip_prefix("CRUDO\n") {
+            Some(raw) => raw.to_string(),
+            None if text.contains("\\documentclass") => text.to_string(),
+            None => format!("\\documentclass{{article}}\n\\begin{{document}}\n{text}\\end{{document}}\n"),
+        };
+        let dir = temp();
+        std::fs::write(dir.path().join("main.tex"), &text).unwrap();
+        let out = build(dir.path());
+        assert!(!out.issues.is_empty(), "{name}: sin avisos");
+        for issue in &out.issues {
+            assert!(issue.hint.is_some() && issue.line.is_some(), "{name}: {issue:#?}");
+            assert!(issue.file.as_ref().is_some_and(|f| f.ends_with("main.tex")), "{name}: {issue:#?}");
+        }
+        assert!(out.issues.iter().filter(|i| i.severity == Severity::Error).count() <= 1, "{name}: {:#?}", out.issues);
+        // Un arreglo ofrecido tiene que arreglar.
+        if let Some((range, new)) = out.issues[0].fix.as_ref().and_then(|f| f.edit(&text, out.issues[0].line)) {
+            let mut fixed = text.clone();
+            fixed.replace_range(range, &new);
+            std::fs::write(dir.path().join("main.tex"), &fixed).unwrap();
+            let again = build(dir.path());
+            assert!(again.issues.is_empty(), "{name}: {fixed}\n{:#?}", again.issues);
+        }
+    }
+}

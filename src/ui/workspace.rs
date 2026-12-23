@@ -1,7 +1,7 @@
 //! La ventana principal: archivos, editor, compilación y problemas.
 
 use std::cell::RefCell;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -42,6 +42,8 @@ use crate::core::{install, synctex::SyncTex};
 
 const AUTOSAVE: Duration = Duration::from_millis(500);
 const AUTOCOMPILE: Duration = Duration::from_millis(900);
+/// Cada cuánto se mira si otro programa ha tocado el proyecto.
+const WATCH: Duration = Duration::from_millis(1500);
 
 struct Doc {
     path: PathBuf,
@@ -55,8 +57,12 @@ struct Doc {
     /// Lo último que se sabe que hay en el disco, con saltos `\n`.
     saved: SharedString,
     crlf: bool,
-    _subscription: Subscription,
+    /// Coincidencia en la que está la búsqueda, mientras está abierta.
+    found: Option<Range<usize>>,
+    _subscriptions: [Subscription; 2],
 }
+
+type Stamps = HashMap<PathBuf, Option<SystemTime>>;
 
 struct Project {
     root: PathBuf,
@@ -106,6 +112,12 @@ pub struct Workspace {
     pub(super) create_error: Option<SharedString>,
     table_size: (usize, usize),
     save_task: Option<Task<()>>,
+    files_scroll: UniformListScrollHandle,
+    outline_scroll: UniformListScrollHandle,
+    /// Fechas de los archivos del proyecto que no están abiertos, para notar cambios de otros programas.
+    stamps: Stamps,
+    /// Hay cambios posteriores al comienzo de la última compilación.
+    edited_since: bool,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -173,8 +185,13 @@ impl Workspace {
             create_error: None,
             table_size: (0, 0),
             save_task: None,
+            files_scroll: UniformListScrollHandle::new(),
+            outline_scroll: UniformListScrollHandle::new(),
+            stamps: Stamps::new(),
+            edited_since: false,
             _subscriptions: subscriptions,
         };
+        this.watch_disk(window, cx);
         if let Some(path) = open {
             this.open_project(&path, window, cx);
         }
@@ -231,6 +248,7 @@ impl Workspace {
         self.build = Build { cancel: self.build.cancel.take(), ..Build::default() };
         self.panel = Panel::Closed;
         self.outline.clear();
+        self.stamps.clear();
         self.words = 0;
         self.viewer.update(cx, |v, cx| v.clear(cx));
         cx.notify();
@@ -281,6 +299,62 @@ impl Workspace {
         .detach();
     }
 
+    /// Recoge lo que cambien otros programas sin tener que salir y volver a la ventana.
+    fn watch_disk(&self, window: &Window, cx: &mut Context<Self>) {
+        cx.spawn_in(window, async move |this, cx| {
+            loop {
+                cx.background_executor().timer(WATCH).await;
+                let Ok(root) = this.update(cx, |this, _| this.project.as_ref().map(|p| p.root.clone())) else { break };
+                let Some(root) = root else { continue };
+                let look = root.clone();
+                // En otro hilo: en una carpeta de red puede tardar.
+                let (entries, stamps) = cx
+                    .background_executor()
+                    .spawn(async move {
+                        let entries = project::scan(&look);
+                        let stamps: Stamps =
+                            entries.iter().filter(|e| !e.is_dir).map(|e| (e.path.clone(), disk_time(&e.path))).collect();
+                        (entries, stamps)
+                    })
+                    .await;
+                let going = this.update_in(cx, |this, window, cx| {
+                    if this.project.as_ref().is_some_and(|p| p.root == root) {
+                        this.seen_on_disk(entries, stamps, window, cx);
+                    }
+                });
+                if going.is_err() {
+                    break;
+                }
+            }
+        })
+        .detach();
+    }
+
+    fn seen_on_disk(&mut self, entries: Vec<Entry>, mut stamps: Stamps, window: &mut Window, cx: &mut Context<Self>) {
+        let first = self.stamps.is_empty();
+        let docs_changed = self.docs.iter().any(|d| {
+            let now = disk_time(&d.path);
+            if d.conflict { !d.dirty && now.is_some() } else { now != d.disk_time }
+        });
+        // Los abiertos se vigilan aparte: su fecha cambia cada vez que se guardan.
+        stamps.retain(|path, _| !self.docs.iter().any(|d| d.path == *path));
+        let matters = |path: &PathBuf| project::kind(path) != FileKind::Other;
+        let others_changed = !first
+            && stamps.iter().any(|(path, time)| matters(path) && self.stamps.get(path).is_some_and(|old| old != time));
+        let list_changed = self.project.as_ref().is_some_and(|p| p.entries != entries);
+        self.stamps = stamps;
+        if docs_changed {
+            self.check_disk(window, cx);
+        } else if others_changed || list_changed {
+            self.rescan(cx);
+            self.refresh_outline(cx);
+        }
+        // Una lista distinta también cuenta: puede ser la imagen o el capítulo que faltaba.
+        if (docs_changed || others_changed || (list_changed && self.count(Severity::Error) > 0)) && self.settings.auto_compile {
+            self.compile(window, cx);
+        }
+    }
+
     fn rescan(&mut self, cx: &mut Context<Self>) {
         if let Some(project) = &mut self.project {
             project.entries = project::scan(&project.root);
@@ -314,7 +388,7 @@ impl Workspace {
         let text = match std::fs::read(path).map(String::from_utf8) {
             Ok(Ok(text)) => text,
             Ok(Err(_)) => {
-                self.error(t("Este archivo no está en UTF-8. Conviértelo antes de editarlo para no estropearlo."), window, cx);
+                self.offer_conversion(path, window, cx);
                 return;
             }
             Err(error) => {
@@ -337,9 +411,24 @@ impl Workspace {
             }
             state
         });
-        let subscription = cx.subscribe_in(&state, window, |this, state, event: &InputEvent, window, cx| {
+        let changes = cx.subscribe_in(&state, window, |this, state, event: &InputEvent, window, cx| {
             if matches!(event, InputEvent::Change) {
                 this.edited(state, window, cx);
+            }
+        });
+        // Al cerrar la búsqueda, el cursor se queda en lo encontrado.
+        let found = cx.observe(&state, |this, state, cx| {
+            let Some(doc) = this.docs.iter_mut().find(|d| d.state == state) else { return };
+            let session = state.read(cx).search_session();
+            if session.open {
+                let matcher = &session.matcher;
+                doc.found = matcher.current().and_then(|ix| matcher.matched_ranges().get(ix).cloned());
+            } else if let Some(range) = doc.found.take() {
+                state.update(cx, |state, cx| {
+                    if range.end <= state.text().len() {
+                        state.set_selected_range(range, cx);
+                    }
+                });
             }
         });
         self.docs.push(Doc {
@@ -351,10 +440,49 @@ impl Workspace {
             disk_time: disk_time(path),
             saved,
             crlf,
-            _subscription: subscription,
+            found: None,
+            _subscriptions: [changes, found],
         });
         self.show_diagnostics(cx);
         self.activate(self.docs.len() - 1, window, cx);
+    }
+
+    /// Los documentos antiguos de Windows suelen venir en Latin-1.
+    fn offer_conversion(&mut self, path: &Path, window: &mut Window, cx: &mut Context<Self>) {
+        let (weak, path) = (cx.entity().downgrade(), path.to_path_buf());
+        let name = path.file_name().unwrap_or_default().to_string_lossy().into_owned();
+        window.defer(cx, move |window, cx| {
+            window.open_alert_dialog(cx, move |alert, _, _| {
+                let (weak, path) = (weak.clone(), path.clone());
+                alert
+                    .title(tf("«{}» usa una codificación antigua", &[&name]))
+                    .description(t("Hay que pasarlo a UTF-8 para editarlo. Se guarda una copia del original al lado, terminada en «.original»."))
+                    .confirm()
+                    .ok_text(t("Convertir y abrir"))
+                    .cancel_text(t("Cancelar"))
+                    .on_ok(move |_, window, cx| {
+                        let _ = weak.update(cx, |this, cx| this.convert(&path, window, cx));
+                        true
+                    })
+            });
+        });
+    }
+
+    fn convert(&mut self, path: &Path, window: &mut Window, cx: &mut Context<Self>) {
+        let backup = path.with_file_name(format!("{}.original", path.file_name().unwrap_or_default().to_string_lossy()));
+        let result = std::fs::read(path).and_then(|bytes| {
+            if !backup.exists() {
+                std::fs::write(&backup, &bytes)?;
+            }
+            project::write_atomic(path, project::from_legacy(&bytes).as_bytes())
+        });
+        if let Err(error) = result {
+            self.error(tf("No se pudo guardar: {}", &[&error]), window, cx);
+            return;
+        }
+        self.rescan(cx);
+        self.open_file(path, window, cx);
+        self.compile(window, cx);
     }
 
     fn activate(&mut self, ix: usize, window: &mut Window, cx: &mut Context<Self>) {
@@ -372,10 +500,19 @@ impl Workspace {
             return;
         }
         self.save_doc(ix, false, cx);
+        if self.docs[ix].conflict && self.docs[ix].dirty {
+            self.activate(ix, window, cx);
+            self.error(t("Antes de cerrarlo, elige arriba qué hacer con este archivo."), window, cx);
+            return;
+        }
         if self.docs[ix].dirty {
             self.error(t("No se ha cerrado porque sus cambios no se pudieron guardar."), window, cx);
             return;
         }
+        self.drop_doc(ix, window, cx);
+    }
+
+    fn drop_doc(&mut self, ix: usize, window: &mut Window, cx: &mut Context<Self>) {
         self.docs.remove(ix);
         let next = if self.active > ix || self.active >= self.docs.len() { self.active.saturating_sub(1) } else { self.active };
         self.activate(next, window, cx);
@@ -384,6 +521,7 @@ impl Workspace {
     fn edited(&mut self, state: &Entity<EditorState>, window: &mut Window, cx: &mut Context<Self>) {
         let Some(doc) = self.docs.iter_mut().find(|d| d.state == *state) else { return };
         doc.dirty = true;
+        self.edited_since = true;
         let caret = {
             let state = state.read(cx);
             caret_after_accept(state.text(), state.cursor(), &self.offered)
@@ -408,7 +546,7 @@ impl Workspace {
 
     fn save_doc(&mut self, ix: usize, force: bool, cx: &mut Context<Self>) {
         let doc = &mut self.docs[ix];
-        if !doc.dirty {
+        if !doc.dirty && !force {
             return;
         }
         // Si otro programa lo ha tocado, no se pisa sin preguntar.
@@ -486,7 +624,17 @@ impl Workspace {
         for ix in 0..self.docs.len() {
             let doc = &self.docs[ix];
             let now = disk_time(&doc.path);
-            if now == doc.disk_time || now.is_none() {
+            if now == doc.disk_time && !doc.conflict {
+                continue;
+            }
+            if now.is_none() {
+                // Borrado o movido desde fuera: lo escrito no se pierde, se pregunta.
+                self.docs[ix].conflict = true;
+                continue;
+            }
+            // Ha vuelto (algunos programas borran y crean al guardar) y no había nada escrito que perder.
+            if doc.conflict && !doc.dirty {
+                self.reload(ix, window, cx);
                 continue;
             }
             if read_normalized(&doc.path).as_deref() == Some(doc.saved.as_ref()) {
@@ -548,7 +696,12 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) {
         let input = cx.new(|cx| InputState::new(window, cx).default_value(initial.to_string()));
-        input.update(cx, |input, cx| input.focus(window, cx));
+        // Se escribe encima del nombre, sin tocar la extensión.
+        let stem = initial.rfind('.').filter(|i| *i > 0).unwrap_or(initial.len());
+        input.update(cx, |input, cx| {
+            input.focus(window, cx);
+            input.set_selected_range(0..stem, cx);
+        });
         let error: Rc<RefCell<Option<String>>> = Rc::default();
         let weak = cx.entity().downgrade();
         let confirm = {
@@ -613,7 +766,7 @@ impl Workspace {
         self.ask_name(
             t("Cambiar nombre"),
             &current,
-            move |this, name, _, cx| {
+            move |this, name, window, cx| {
                 let target = path.with_file_name(name);
                 if target == path {
                     return Ok(());
@@ -633,12 +786,48 @@ impl Workspace {
                         doc.path = if rest.as_os_str().is_empty() { target.clone() } else { target.join(rest) };
                     }
                 }
+                let base = this.main.as_deref().and_then(Path::parent).map(Path::to_path_buf);
                 this.rescan(cx);
+                if let Some(base) = base {
+                    this.update_mentions(&base, &path, &target, window, cx);
+                }
                 Ok(())
             },
             window,
             cx,
         );
+    }
+
+    /// Que el documento siga encontrando un archivo al que se le cambia el nombre.
+    fn update_mentions(&mut self, base: &Path, from: &Path, to: &Path, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(project) = &self.project else { return };
+        let files: Vec<PathBuf> =
+            project.entries.iter().filter(|e| !e.is_dir && project::kind(&e.path) == FileKind::Tex).map(|e| e.path.clone()).collect();
+        let mut changed = 0;
+        for file in files {
+            if let Some(doc) = self.docs.iter().find(|d| d.path == file) {
+                let text = doc.state.read(cx).value();
+                if let Some(new) = project::rename_mentions(&text, base, &file, from, to) {
+                    changed += 1;
+                    doc.state.update(cx, |state, cx| {
+                        let caret = state.cursor_position();
+                        state.set_selected_range(0..text.len(), cx);
+                        state.replace(new, window, cx);
+                        state.set_cursor_position(caret, window, cx);
+                    });
+                }
+            } else if let Some(new) =
+                std::fs::read_to_string(&file).ok().and_then(|text| project::rename_mentions(&text, base, &file, from, to))
+            {
+                if project::write_atomic(&file, new.as_bytes()).is_ok() {
+                    changed += 1;
+                }
+            }
+        }
+        if changed > 0 {
+            window.push_notification(Notification::info(t("También se ha cambiado el nombre donde se usaba en el documento.")), cx);
+        }
+        self.compile(window, cx);
     }
 
     fn delete(&mut self, path: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
@@ -650,10 +839,12 @@ impl Workspace {
                 .title(tf("¿Mover «{}» a la papelera?", &[&name]))
                 .description(t("Podrás recuperarlo desde la papelera del sistema."))
                 .confirm()
-                .ok_text("Mover a la papelera")
-                .cancel_text("Cancelar")
+                .ok_text(t("Mover a la papelera"))
+                .cancel_text(t("Cancelar"))
                 .on_ok(move |_, window, cx| {
                     let _ = weak.update(cx, |this, cx| {
+                        // Lo último escrito también se va a la papelera, por si se recupera.
+                        this.save_all(cx);
                         if let Err(error) = trash::delete(&path) {
                             this.error(tf("No se pudo mover a la papelera: {}", &[&error]), window, cx);
                             return;
@@ -733,6 +924,7 @@ impl Workspace {
         let cancel = Arc::new(AtomicBool::new(false));
         self.build.cancel = Some(cancel.clone());
         self.build.again = false;
+        self.edited_since = false;
         let downloads = Arc::new(AtomicUsize::new(0));
         self.build.downloads = downloads.clone();
         self.watch_downloads(downloads.clone(), cx);
@@ -938,6 +1130,7 @@ impl Workspace {
 
     fn export(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let (Some(pdf), Some(project)) = (self.build.pdf.clone(), &self.project) else { return };
+        let old = self.edited_since || self.build.last.is_some_and(|(ok, _)| !ok);
         let name = project.root.file_name().unwrap_or_default().to_string_lossy().into_owned();
         let folder = dirs::document_dir().unwrap_or_else(|| project.root.clone());
         let answer = cx.prompt_for_new_path(&folder, Some(&format!("{name}.pdf")));
@@ -952,7 +1145,11 @@ impl Workspace {
                         Ok(()) => {
                             let shown = target.clone();
                             window.push_notification(
-                                Notification::success(t("PDF guardado. Pulsa aquí para abrirlo."))
+                                if old {
+                                    Notification::warning(t("PDF guardado, pero no tiene los últimos cambios: aún no han compilado bien."))
+                                } else {
+                                    Notification::success(t("PDF guardado. Pulsa aquí para abrirlo."))
+                                }
                                     .on_click(move |_, _, cx| cx.open_with_system(&shown)),
                                 cx,
                             );
@@ -1028,7 +1225,8 @@ impl Workspace {
     // ---------------------------------------------------------------- Insertar
 
     fn insert(&mut self, snippet: Snippet, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(doc) = self.docs.get(self.active) else { return };
+        // Los atajos también llegan aquí con una nota o una bibliografía delante.
+        let Some(doc) = self.docs.get(self.active).filter(|d| project::kind(&d.path) == FileKind::Tex) else { return };
         doc.state.update(cx, |state, cx| {
             let text = state.value();
             let (range, new, selection): (Range<usize>, String, Range<usize>) =
@@ -1473,97 +1671,134 @@ impl Workspace {
             )
     }
 
+    fn file_row(&self, row: usize, ix: usize, cx: &Context<Self>) -> Option<AnyElement> {
+        let theme = cx.theme().clone();
+        let project = self.project.as_ref()?;
+        let entry = project.entries.get(ix)?;
+        let folded = project.collapsed.contains(&entry.path);
+        let active = self.docs.get(self.active).map(|d| &d.path);
+        let main = self.main.as_ref();
+        let weak = cx.entity().downgrade();
+        let kind = project::kind(&entry.path);
+        let icon = match (entry.is_dir, kind) {
+            (true, _) if folded => IconName::ChevronRight,
+            (true, _) => IconName::ChevronDown,
+            (_, FileKind::Tex) => IconName::FileText,
+            (_, FileKind::Bib) => IconName::BookMarked,
+            (_, FileKind::Image) => IconName::Image,
+            _ => IconName::File,
+        };
+        let selected = active == Some(&entry.path);
+        let is_main = main == Some(&entry.path);
+        let (path, is_dir) = (entry.path.clone(), entry.is_dir);
+        let (weak, menu_path) = (weak.clone(), entry.path.clone());
+        h_flex()
+            .id(("archivo", row))
+            .w_full()
+            .h(px(28.))
+            .pl(px(10. + 14. * entry.depth as f32))
+            .pr_2()
+            .gap_2()
+            .cursor_pointer()
+            .text_sm()
+            .when(selected, |this| this.bg(theme.accent).font_medium())
+            .hover(|s| s.bg(theme.accent))
+            .child(Icon::new(icon).size_4().flex_none().text_color(theme.muted_foreground))
+            .child(div().flex_1().min_w_0().truncate().child(entry.name.clone()))
+            .when(is_main, |this| {
+                this.child(div().flex_none().text_xs().text_color(theme.primary).child(t("principal")))
+            })
+            .on_click(cx.listener(move |this, _, window, cx| {
+                if is_dir {
+                    if let Some(project) = &mut this.project {
+                        if !project.collapsed.remove(&path) {
+                            project.collapsed.insert(path.clone());
+                        }
+                    }
+                    cx.notify();
+                } else {
+                    this.open_file(&path, window, cx);
+                }
+            }))
+            .context_menu(move |menu, _, _| {
+                let item = |label: &'static str, icon: IconName, f: fn(&mut Self, PathBuf, &mut Window, &mut Context<Self>)| {
+                    let (weak, path) = (weak.clone(), menu_path.clone());
+                    PopupMenuItem::new(label).icon(icon).on_click(move |_, window, cx| {
+                        let _ = weak.update(cx, |this, cx| f(this, path.clone(), window, cx));
+                    })
+                };
+                menu.when(is_dir, |menu| {
+                    menu.item(item(t("Archivo nuevo aquí"), IconName::FilePlus, |this, path, window, cx| {
+                        this.new_file(path, window, cx)
+                    }))
+                })
+                .item(item(t("Cambiar nombre"), IconName::Pencil, |this, path, window, cx| this.rename(path, window, cx)))
+                .item(item(t("Mostrar en su carpeta"), IconName::FolderOpen, |_, path, _, cx| cx.reveal_path(&path)))
+                .separator()
+                .item(item(t("Mover a la papelera"), IconName::Trash, |this, path, window, cx| {
+                    this.delete(path, window, cx)
+                }))
+            })
+            .into_any_element()
+            .into()
+    }
+
+    fn heading_row(&self, ix: usize, current: bool, cx: &Context<Self>) -> Option<AnyElement> {
+        let theme = cx.theme().clone();
+        let (file, heading) = self.outline.get(ix)?;
+        let (file, line) = (file.clone(), heading.line + 1);
+        div()
+            .id(("titulo", ix))
+            .w_full()
+            .h(px(26.))
+            .flex()
+            .items_center()
+            .pl(px(12. + 12. * heading.level as f32))
+            .pr_2()
+            .cursor_pointer()
+            .text_sm()
+            .text_color(if current { theme.primary } else { theme.foreground })
+            .hover(|s| s.bg(theme.accent))
+            .child(div().min_w_0().truncate().child(heading.title.clone()))
+            .on_click(cx.listener(move |this, _, window, cx| this.go_to(&file, line, window, cx)))
+            .into_any_element()
+            .into()
+    }
+
     fn render_sidebar(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.theme().clone();
         let Some(project) = &self.project else { return div().into_any_element() };
-        let root = project.root.clone();
-        let active = self.docs.get(self.active).map(|d| d.path.clone());
-        let main = self.main.clone();
-        let weak = cx.entity().downgrade();
-        let line = active.as_ref().map(|_| self.docs[self.active].state.read(cx).cursor_position().line);
-        let current_heading = line.and_then(|line| self.outline.iter().rposition(|(file, h)| Some(file) == active.as_ref() && h.line <= line));
-
-        let visible = project.entries.iter().filter(|e| {
-            !e.path.ancestors().skip(1).take_while(|a| *a != root.as_path()).any(|a| project.collapsed.contains(a))
-        });
-        let files = visible.enumerate().map(|(ix, entry)| {
-            let kind = project::kind(&entry.path);
-            let icon = match (entry.is_dir, kind) {
-                (true, _) if project.collapsed.contains(&entry.path) => IconName::ChevronRight,
-                (true, _) => IconName::ChevronDown,
-                (_, FileKind::Tex) => IconName::FileText,
-                (_, FileKind::Bib) => IconName::BookMarked,
-                (_, FileKind::Image) => IconName::Image,
-                _ => IconName::File,
-            };
-            let selected = active.as_ref() == Some(&entry.path);
-            let is_main = main.as_ref() == Some(&entry.path);
-            let (path, is_dir) = (entry.path.clone(), entry.is_dir);
-            let (weak, menu_path) = (weak.clone(), entry.path.clone());
-            h_flex()
-                .id(("archivo", ix))
-                .h(px(28.))
-                .pl(px(10. + 14. * entry.depth as f32))
-                .pr_2()
-                .gap_2()
-                .cursor_pointer()
-                .text_sm()
-                .when(selected, |this| this.bg(theme.accent).font_medium())
-                .hover(|s| s.bg(theme.accent))
-                .child(Icon::new(icon).size_4().flex_none().text_color(theme.muted_foreground))
-                .child(div().flex_1().min_w_0().truncate().child(entry.name.clone()))
-                .when(is_main, |this| {
-                    this.child(div().flex_none().text_xs().text_color(theme.primary).child(t("principal")))
-                })
-                .on_click(cx.listener(move |this, _, window, cx| {
-                    if is_dir {
-                        if let Some(project) = &mut this.project {
-                            if !project.collapsed.remove(&path) {
-                                project.collapsed.insert(path.clone());
-                            }
-                        }
-                        cx.notify();
-                    } else {
-                        this.open_file(&path, window, cx);
-                    }
-                }))
-                .context_menu(move |menu, _, _| {
-                    let item = |label: &'static str, icon: IconName, f: fn(&mut Self, PathBuf, &mut Window, &mut Context<Self>)| {
-                        let (weak, path) = (weak.clone(), menu_path.clone());
-                        PopupMenuItem::new(label).icon(icon).on_click(move |_, window, cx| {
-                            let _ = weak.update(cx, |this, cx| f(this, path.clone(), window, cx));
-                        })
-                    };
-                    menu.when(is_dir, |menu| {
-                        menu.item(item(t("Archivo nuevo aquí"), IconName::FilePlus, |this, path, window, cx| {
-                            this.new_file(path, window, cx)
-                        }))
-                    })
-                    .item(item(t("Cambiar nombre"), IconName::Pencil, |this, path, window, cx| this.rename(path, window, cx)))
-                    .item(item(t("Mostrar en su carpeta"), IconName::FolderOpen, |_, path, _, cx| cx.reveal_path(&path)))
-                    .separator()
-                    .item(item(t("Mover a la papelera"), IconName::Trash, |this, path, window, cx| {
-                        this.delete(path, window, cx)
-                    }))
-                })
-        });
-
-        let headings = self.outline.iter().enumerate().map(|(ix, (file, heading))| {
-            let (file, line) = (file.clone(), heading.line + 1);
-            div()
-                .id(("titulo", ix))
-                .h(px(26.))
-                .flex()
-                .items_center()
-                .pl(px(12. + 12. * heading.level as f32))
-                .pr_2()
-                .cursor_pointer()
-                .text_sm()
-                .text_color(if current_heading == Some(ix) { theme.primary } else { theme.foreground })
-                .hover(|s| s.bg(theme.accent))
-                .child(div().min_w_0().truncate().child(heading.title.clone()))
-                .on_click(cx.listener(move |this, _, window, cx| this.go_to(&file, line, window, cx)))
-        });
+        let root = project.root.as_path();
+        // Se dibujan solo las filas a la vista: un proyecto puede tener miles.
+        let visible: Vec<usize> = (0..project.entries.len())
+            .filter(|&ix| {
+                let above = project.entries[ix].path.ancestors().skip(1).take_while(|a| *a != root);
+                project.collapsed.is_empty() || !above.into_iter().any(|a| project.collapsed.contains(a))
+            })
+            .collect();
+        let (shown, total) = (visible.len(), self.outline.len());
+        let files = uniform_list(
+            "archivos",
+            shown,
+            cx.processor(move |this, range: Range<usize>, _, cx| {
+                range.filter_map(|row| this.file_row(row, *visible.get(row)?, cx)).collect::<Vec<_>>()
+            }),
+        )
+        .size_full()
+        .track_scroll(&self.files_scroll);
+        let headings = uniform_list(
+            "esquema",
+            total,
+            cx.processor(|this, range: Range<usize>, _, cx| {
+                let active = this.docs.get(this.active).map(|d| &d.path);
+                let line = active.map(|_| this.docs[this.active].state.read(cx).cursor_position().line);
+                let current =
+                    line.and_then(|line| this.outline.iter().rposition(|(file, h)| Some(file) == active && h.line <= line));
+                range.filter_map(|ix| this.heading_row(ix, current == Some(ix), cx)).collect::<Vec<_>>()
+            }),
+        )
+        .size_full()
+        .track_scroll(&self.outline_scroll);
 
         let title = |text: &'static str| div().text_sm().font_semibold().child(text);
         v_flex()
@@ -1580,17 +1815,17 @@ impl Workspace {
                     ),
                 ),
             )
-            .child(div().id("archivos").flex_1().min_h_0().overflow_y_scrollbar().children(files))
+            .child(div().relative().flex_1().min_h_0().child(files).vertical_scrollbar(&self.files_scroll))
             .child(
                 h_flex().h(px(38.)).flex_none().px_3().border_t_1().border_color(theme.border).child(title(t("Esquema"))),
             )
-            .child(div().id("esquema").flex_1().min_h_0().overflow_y_scrollbar().map(|this| {
+            .child(div().relative().flex_1().min_h_0().map(|this| {
                 if self.outline.is_empty() {
                     this.child(
                         div().px_3().text_sm().text_color(theme.muted_foreground).child(t("Las secciones aparecerán aquí.")),
                     )
                 } else {
-                    this.children(headings)
+                    this.child(headings).vertical_scrollbar(&self.outline_scroll)
                 }
             }))
             .into_any_element()
@@ -1673,7 +1908,13 @@ impl Workspace {
                 .into_any_element(),
         };
 
-        let conflict = self.docs.get(self.active).filter(|d| d.conflict).map(|_| {
+        let conflict = self.docs.get(self.active).filter(|d| d.conflict).map(|doc| {
+            let gone = !doc.path.exists();
+            let (text, mine, other) = if gone {
+                (t("Este archivo ya no está en el disco."), t("Guardarlo otra vez"), t("Cerrarlo"))
+            } else {
+                (t("Otro programa ha cambiado este archivo. ¿Con qué versión te quedas?"), t("La mía"), t("La del disco"))
+            };
             h_flex()
                 .w_full()
                 .flex_none()
@@ -1681,12 +1922,14 @@ impl Workspace {
                 .py_2()
                 .gap_2()
                 .bg(theme.warning.opacity(0.15))
-                .child(div().flex_1().min_w_0().text_sm().child(t("Otro programa ha cambiado este archivo. ¿Con qué versión te quedas?")))
-                .child(Button::new("la-mia").flex_none().small().outline().label(t("La mía")).on_click(cx.listener(|this, _, _, cx| {
+                .child(div().flex_1().min_w_0().text_sm().child(text))
+                .child(Button::new("la-mia").flex_none().small().outline().label(mine).on_click(cx.listener(|this, _, _, cx| {
                     this.save_doc(this.active, true, cx);
                 })))
-                .child(Button::new("la-otra").flex_none().small().outline().label(t("La del disco")).on_click(cx.listener(
-                    |this, _, window, cx| this.reload(this.active, window, cx),
+                .child(Button::new("la-otra").flex_none().small().outline().label(other).on_click(cx.listener(
+                    move |this, _, window, cx| {
+                        if gone { this.drop_doc(this.active, window, cx) } else { this.reload(this.active, window, cx) }
+                    },
                 )))
         });
 

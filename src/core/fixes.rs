@@ -3,6 +3,7 @@
 use std::ops::Range;
 use std::path::Path;
 
+use super::diagnose::plain_positions;
 use super::engine;
 use super::i18n::{t, tf};
 use super::log::{ENCODING, Issue};
@@ -18,6 +19,9 @@ pub enum Fix {
     AddPackage(&'static str),
     Rename { from: String, to: &'static str },
     Remove(String),
+    /// Poner la barra delante de un carácter especial suelto: `&`, `#`, `_`, `%`.
+    Escape(char),
+    EndDocument,
 }
 
 impl Fix {
@@ -27,12 +31,14 @@ impl Fix {
             Fix::AddPackage(name) => tf("Añadir {}", &[name]),
             Fix::Rename { to, .. } => tf("Cambiar a \\{}", &[to]),
             Fix::Remove(_) => t("Quitar").to_string(),
+            Fix::Escape(c) => tf("Cambiar a \\{}", &[c]),
+            Fix::EndDocument => tf("Añadir {}", &[&"\\end{document}"]),
         }
     }
 
     /// Los paquetes y las fuentes se tocan en el documento principal, no en el capítulo.
     pub fn in_main(&self) -> bool {
-        matches!(self, Fix::Encoding | Fix::Fonts | Fix::AddPackage(_))
+        matches!(self, Fix::Encoding | Fix::Fonts | Fix::AddPackage(_) | Fix::EndDocument)
     }
 
     /// Qué sustituir y por qué. `line` empieza en 1.
@@ -44,6 +50,22 @@ impl Fix {
             Fix::Rename { from, to } => {
                 let range = find_command(text, line?, from)?;
                 Some((range, format!("\\{to}")))
+            }
+            Fix::Escape(c) => {
+                let start: usize = text.split_inclusive('\n').take(line?.checked_sub(1)? as usize).map(str::len).sum();
+                let row = text.get(start..)?.lines().next()?;
+                let mut places = plain_positions(row, *c);
+                if *c == '%' {
+                    // Solo el del porcentaje: detrás puede haber un comentario de verdad.
+                    places.truncate(1);
+                }
+                let mut new = row.to_string();
+                places.iter().rev().for_each(|at| new.insert(*at, '\\'));
+                (!places.is_empty()).then(|| (start..start + row.len(), new))
+            }
+            Fix::EndDocument => {
+                let before = if text.ends_with('\n') { "" } else { "\n" };
+                Some((text.len()..text.len(), format!("{before}\\end{{document}}\n")))
             }
             Fix::Remove(command) => Some((find_command(text, line?, command)?, String::new())),
         }
@@ -64,6 +86,20 @@ pub fn assign(issues: &mut Vec<Issue>, main: &str, read: impl Fn(&Path) -> Optio
         !font || !std::mem::replace(&mut fonts_seen, true)
     });
     for issue in issues {
+        let special = [("Misplaced alignment tab", '&'), ("macro parameter character #", '#'), ("Missing $ inserted", '_')];
+        if let Some((_, c)) = special.iter().find(|(m, _)| issue.message.contains(m)) {
+            let row = issue.file.as_deref().and_then(&read).zip(issue.line).and_then(|(text, n)| {
+                // En una tabla o una fórmula ese carácter está bien puesto: el fallo es otro.
+                (*c == '#' || in_prose(&text, n)).then(|| text.lines().nth(n as usize - 1).map(String::from))?
+            });
+            if row.is_some_and(|row| !plain_positions(&row, *c).is_empty()) {
+                issue.fix = Some(Fix::Escape(*c));
+                if *c == '_' {
+                    issue.hint = Some(t("El guion bajo solo se usa en fórmulas. Para escribirlo tal cual usa \\_.").into());
+                }
+            }
+            continue;
+        }
         if issue.message == ENCODING {
             issue.fix = Some(Fix::Encoding);
         } else if issue.message.starts_with("Font shape") && engine::fonts_fix(main).is_some() {
@@ -100,6 +136,29 @@ pub fn assign(issues: &mut Vec<Issue>, main: &str, read: impl Fn(&Path) -> Optio
 }
 
 /// `\negr` no debe encontrarse dentro de `\negrita`.
+/// ¿Está esa línea en texto corriente, y no dentro de una tabla, una fórmula o un entorno desconocido?
+fn in_prose(text: &str, line: u32) -> bool {
+    const PROSE: &[&str] = &[
+        "document", "itemize", "enumerate", "description", "center", "quote", "quotation", "abstract", "flushleft",
+        "flushright", "figure", "table", "minipage", "frame", "block", "columns", "column", "multicols", "titlepage",
+    ];
+    let mut open: Vec<String> = Vec::new();
+    for row in text.lines().take(line as usize).map(strip_comment) {
+        for part in row.split('\\').skip(1) {
+            let name = |p: &str| p.split('}').next().unwrap_or("").to_string();
+            if let Some(rest) = part.strip_prefix("begin{") {
+                open.push(name(rest));
+            } else if let Some(rest) = part.strip_prefix("end{") {
+                let closed = name(rest);
+                if let Some(at) = open.iter().rposition(|o| *o == closed) {
+                    open.truncate(at);
+                }
+            }
+        }
+    }
+    open.iter().all(|name| PROSE.contains(&name.as_str()))
+}
+
 fn find_command(text: &str, line: u32, command: &str) -> Option<Range<usize>> {
     let start: usize = text.split_inclusive('\n').take(line.checked_sub(1)? as usize).map(str::len).sum();
     let row = strip_comment(text.get(start..)?.lines().next()?);
@@ -254,6 +313,15 @@ mod tests {
         let (issue, out) = fixed("a\nx \\negrta y\n", "m.tex:2: Undefined control sequence.\nl.2 x \\negrta\n");
         assert_eq!((issue.fix, out.as_str()), (Some(Fix::Remove("negrta".into())), "a\nx  y\n"));
         let (issue, _) = fixed("\\zzzzz{a}\n", "m.tex:1: Undefined control sequence.\nl.1 \\zzzzz\n");
+        assert_eq!(issue.fix, None);
+    }
+
+    #[test]
+    fn special_characters_are_escaped_only_in_prose() {
+        let error = "m.tex:2: Misplaced alignment tab character &.\n";
+        let (_, out) = fixed("\\begin{document}\nPérez & Hijos\n", error);
+        assert_eq!(out, "\\begin{document}\nPérez \\& Hijos\n");
+        let (issue, _) = fixed("\\begin{align}\na &= b\n\\end{align}\n", error);
         assert_eq!(issue.fix, None);
     }
 
