@@ -1,0 +1,59 @@
+<img src="assets/tinta-128.png" width="96" alt="">
+
+# Tinta
+
+[Español](README.md)
+
+A free, open source desktop LaTeX editor. Write on the left, see the PDF on the right.
+Built in Rust with [GPUI](https://crates.io/crates/gpui).
+
+![Tinta with an article open](docs/captura.png)
+
+## What it does
+
+- **Compiles by itself** when you stop typing, and saves as you go.
+- **Explains errors in plain words**, takes you to the line, and fixes many of them with one button.
+- **Links code and PDF**: double-click the PDF to jump to the code, `Ctrl+J` to go from code to PDF.
+- **Autocompletes** commands, environments, labels, citations, packages and your project's images.
+- **Buttons** for headings, lists, tables, formulas, symbols, links and footnotes. They add any package needed.
+- **Images** by dragging or pasting, screenshots included: they are copied into the project and placed.
+- **Seven templates**: article, report, résumé, presentation, lecture notes, letter and blank.
+- **Multi-file projects** in ordinary folders that any other editor can open.
+- **English and Spanish**, in Menu → Idioma / Language. It follows your system by default.
+- Light and dark themes.
+
+You don't need to install LaTeX: the first time, Tinta offers to download
+[Tectonic](https://tectonic-typesetting.github.io) (10–21 MB). The packages each document uses are
+downloaded the first time it compiles. If you already have TeX Live or MiKTeX, choose it in
+Menu → LaTeX engine.
+
+## Building
+
+You need **Rust 1.100 or later** (`rustup update stable`).
+
+**Windows**: also install the Visual Studio *Build Tools* with “Desktop development with C++” and the
+Windows SDK. Then run `cargo run --release`, or double-click `probar-en-windows.bat`.
+
+**Debian and Ubuntu**:
+
+```sh
+sudo apt install build-essential pkg-config libxkbcommon-dev libxkbcommon-x11-dev \
+  libwayland-dev libxcb1-dev libfreetype-dev libfontconfig-dev
+cargo run --release
+```
+
+The first build takes a while because it includes all of GPUI.
+
+`.github/workflows/compilar.yml` builds Windows, Linux and macOS versions on GitHub. A tag such as
+`v0.2.0` also publishes them under *Releases*.
+
+## Safety
+
+Compiling someone else's project doesn't run system commands: `\write18` is off and `.latexmkrc` files
+are ignored. The Tectonic download is checked against its SHA-256 hash.
+
+If the app closes by itself, the reason is saved in `fallos.txt` (on Windows, in `%LOCALAPPDATA%\Tinta`).
+
+## License
+
+MIT. Tectonic and GPUI have their own free licenses.

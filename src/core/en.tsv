@@ -1,0 +1,409 @@
+# español<TAB>inglés. Cada {} se sustituye por un valor, en el mismo orden.
+Mi documento	My document
+No encuentro {}	Can't find {}
+Ya hay un documento llamado «{}».	There is already a document called “{}”.
+No se pudo crear: {}	Couldn't create it: {}
+Abrir	Open
+No se pudo abrir el selector: {}	Couldn't open the file picker: {}
+Este archivo no está en UTF-8. Conviértelo antes de editarlo para no estropearlo.	This file isn't UTF-8. Convert it before editing so it doesn't get damaged.
+No se pudo leer: {}	Couldn't read it: {}
+No se ha cerrado porque sus cambios no se pudieron guardar.	It wasn't closed because its changes couldn't be saved.
+{} (copia sin guardar {}).{}	{} (unsaved copy {}).{}
+El archivo ha cambiado fuera de Tinta. Elige arriba con qué versión te quedas.	The file changed outside Tinta. Choose above which version to keep.
+No se pudo guardar. Comprueba los permisos y el espacio en disco.	Couldn't save. Check the permissions and free disk space.
+Cancelar	Cancel
+Aceptar	OK
+Archivo nuevo	New file
+capitulo.tex	chapter.tex
+Ya existe «{}».	“{}” already exists.
+Cambiar nombre	Rename
+Hay cambios sin guardar en ese archivo.	That file has unsaved changes.
+No se pudo cambiar: {}	Couldn't rename it: {}
+¿Mover «{}» a la papelera?	Move “{}” to the trash?
+Podrás recuperarlo desde la papelera del sistema.	You can restore it from the system trash.
+Mover a la papelera	Move to trash
+No se pudo mover a la papelera: {}	Couldn't move it to the trash: {}
+No hay nada que compilar	Nothing to compile
+Ningún archivo .tex del proyecto tiene \documentclass.	No .tex file in this project has a \documentclass.
+Esta parte todavía no está en el PDF. Compila y prueba otra vez.	This part isn't in the PDF yet. Compile and try again.
+PDF guardado. Pulsa aquí para abrirlo.	PDF saved. Click here to open it.
+No se pudo guardar. Si tienes ese PDF abierto en otro programa, ciérralo y prueba otra vez.	Couldn't save. If that PDF is open in another program, close it and try again.
+No se pudo guardar el PDF: {}	Couldn't save the PDF: {}
+No se pudo instalar el motor: {}	Couldn't install the engine: {}
+No se pudo añadir el paquete {}: {}	Couldn't add the {} package: {}
+Insertar	Insert
+Abre primero el archivo .tex donde va la imagen.	First open the .tex file where the image goes.
+Ese archivo no es una imagen que se pueda usar (PNG, JPG, PDF, BMP, GIF, WebP o TIFF).	That file isn't an image Tinta can use (PNG, JPG, PDF, BMP, GIF, WebP or TIFF).
+No se pudo copiar la imagen: {}	Couldn't copy the image: {}
+No se pudo pegar la imagen: {}	Couldn't paste the image: {}
+captura	screenshot
+Menú	Menu
+Automático	Automatic
+Manual	Manual
+Compilar solo al dejar de escribir	Compile by itself when you stop typing
+Parar	Stop
+Compilar	Compile
+Elegir automáticamente	Choose automatically
+LaTeX del sistema (TeX Live, MiKTeX)	System LaTeX (TeX Live, MiKTeX)
+Título	Heading
+Capítulo (solo en report y book)	Chapter (report and book only)
+Sección	Section
+Subsección	Subsection
+Apartado	Subsubsection
+Tabla	Table
+Elige filas y columnas	Pick rows and columns
+{} filas × {} columnas	{} rows × {} columns
+Símbolos	Symbols
+Negrita (Ctrl+B)	Bold (Ctrl+B)
+Cursiva (Ctrl+I)	Italic (Ctrl+I)
+Código	Code
+Lista	Bulleted list
+Lista numerada	Numbered list
+Imagen (también puedes arrastrarla o pegarla)	Image (you can also drag or paste one)
+Fórmula en la línea (Ctrl+M)	Inline formula (Ctrl+M)
+Ecuación centrada	Display equation
+Enlace	Link
+Nota al pie	Footnote
+Ver esta línea en el PDF (Ctrl+J)	Show this line in the PDF (Ctrl+J)
+Archivo nuevo aquí	New file here
+Mostrar en su carpeta	Show in folder
+Archivos	Files
+principal	main
+Esquema	Outline
+Las secciones aparecerán aquí.	Sections will show up here.
+Elige un archivo de la izquierda.	Pick a file on the left.
+Otro programa ha cambiado este archivo. ¿Con qué versión te quedas?	Another program changed this file. Which version do you want to keep?
+La mía	Mine
+La del disco	The one on disk
+No se está guardando este archivo: {}	This file isn't being saved: {}
+Problemas ({})	Problems ({})
+Registro completo	Full log
+Cerrar	Close
+Sin problemas.	No problems.
+{}, línea {}	{}, line {}
+línea {}	line {}
+Arreglar	Fix
+Añadir {}	Add {}
+Cambiar a \{}	Change to \{}
+Quitar	Remove
+Arreglar todo ({})	Fix all ({})
+Descargando el motor de LaTeX	Downloading the LaTeX engine
+Falta el motor de LaTeX	The LaTeX engine is missing
+Tinta usa Tectonic, que es libre y gratuito, para convertir tu texto en PDF. Solo se descarga una vez.	Tinta uses Tectonic, which is free and open source, to turn your text into a PDF. It only downloads once.
+Descargar ({} MB)	Download ({} MB)
+No encuentro latexmk y pdflatex. Instala TeX Live, o MiKTeX con Perl, y vuelve a abrir Tinta.	Can't find latexmk and pdflatex. Install TeX Live, or MiKTeX with Perl, and reopen Tinta.
+La primera vez se descargan los paquetes que usa el documento, y puede tardar un poco.	The first time, the packages your document uses are downloaded, which can take a while.
+Esto solo tarda la primera vez.	This is only slow the first time.
+Preparando el PDF	Preparing the PDF
+{} archivos descargados	{} files downloaded
+El PDF no ha salido	No PDF was produced
+Mira la lista de problemas bajo el editor.	See the list of problems below the editor.
+Aquí verás el PDF.	Your PDF will appear here.
+Compilando…	Compiling…
+Compilando… ({} archivos descargados)	Compiling… ({} files downloaded)
+Sin compilar	Not compiled
+{} error	{} error
+{} errores	{} errors
+{} aviso	{} warning
+{} avisos	{} warnings
+{} palabra	{} word
+{} palabras	{} words
+Compilado en {}	Compiled in {}
+Línea {}, columna {}	Line {}, column {}
+Documento nuevo	New document
+Abrir una carpeta…	Open a folder…
+Mostrar la carpeta	Show the folder
+Exportar PDF…	Export PDF…
+Tema oscuro	Dark theme
+Ajustar líneas largas	Wrap long lines
+Motor de LaTeX	LaTeX engine
+Igual que el sistema	Same as the system
+Página anterior	Previous page
+Página siguiente	Next page
+{} de {}	{} of {}
+Alejar	Zoom out
+Acercar	Zoom in
+Ajustar al ancho	Fit to width
+Exportar PDF	Export PDF
+Nombre del documento	Document name
+Crear documento	Create document
+Se guarda en {}	Saved in {}
+Abrir una carpeta	Open a folder
+Recientes	Recent
+¿Qué vas a escribir?	What are you going to write?
+Elige una plantilla. Todo se puede cambiar después.	Pick a template. You can change everything later.
+Columna {}	Column {}
+dato	data
+imagenes	images
+LaTeX no conoce {}. Revisa si está bien escrito o si falta cargar un paquete con \usepackage.	LaTeX doesn't know {}. Check the spelling, or whether a package is missing from \usepackage.
+Hay una orden que LaTeX no conoce: revisa si está bien escrita o si falta un paquete.	There's a command LaTeX doesn't know: check the spelling, or whether a package is missing.
+\{} necesita el paquete {}.	\{} needs the {} package.
+LaTeX no conoce \{}. ¿Querías escribir \{}?	LaTeX doesn't know \{}. Did you mean \{}?
+Este tipo de documento no tiene capítulos: usa \section, o cambia la clase a report o book.	This kind of document has no chapters: use \section, or change the class to report or book.
+El entorno «{}» necesita el paquete {}.	The “{}” environment needs the {} package.
+Hay un símbolo matemático fuera de una fórmula. Ponlo entre $…$; si es un guion bajo normal, escribe \_.	There's a math symbol outside a formula. Put it between $…$; for a plain underscore, write \_.
+Falta el paquete {}. Comprueba el nombre en \usepackage.	The package {} is missing. Check the name in \usepackage.
+No existe la clase {}. Comprueba el nombre en \documentclass.	The class {} doesn't exist. Check the name in \documentclass.
+No encuentro «{}». Comprueba el nombre y que esté dentro de la carpeta del proyecto.	Can't find “{}”. Check the name, and that it's inside the project folder.
+No encuentro un archivo que usa el documento. Comprueba el nombre y la carpeta.	Can't find a file the document uses. Check its name and folder.
+El carácter «{}» no existe en la fuente del documento y no sale en el PDF.	The character “{}” isn't in the document's font, so it doesn't show in the PDF.
+Una fuente del documento no está disponible con este motor y se ha usado otra parecida.	One of the document's fonts isn't available with this engine, so another one was used.
+Con este motor, la línea \usepackage[T1]{fontenc} hace que salgan mal signos como ¿ ¡ « » “ ” €. Pulsa «Arreglar» para corregirla.	With this engine, the line \usepackage[T1]{fontenc} breaks signs such as ¿ ¡ « » “ ” €. Press “Fix” to correct it.
+La bibliografía usa Biber, que no viene con Tectonic. Instálalo, o carga biblatex con la opción backend=bibtex.	The bibliography uses Biber, which doesn't come with Tectonic. Install it, or load biblatex with the backend=bibtex option.
+No puedo cargar una imagen. Comprueba el nombre y que sea PNG, JPG o PDF.	Can't load an image. Check its name, and that it's a PNG, JPG or PDF.
+El entorno «{}» no existe. Revisa el nombre o carga el paquete que lo define.	The “{}” environment doesn't exist. Check the name, or load the package that defines it.
+Has usado un entorno que no existe. Revisa el nombre.	You used an environment that doesn't exist. Check the name.
+Un \begin se ha cerrado con un \end distinto. Cada \begin{x} necesita su \end{x}, en orden.	A \begin was closed by a different \end. Every \begin{x} needs its \end{x}, in order.
+Falta cerrar una llave }. Búscala en esta línea o un poco más arriba.	A closing brace } is missing. Look on this line or a little above.
+Las llaves { } o los $ no están emparejados en esta zona.	The braces { } or the $ signs don't match around here.
+Hay texto antes de \begin{document}. Muévelo dentro del documento.	There's text before \begin{document}. Move it inside the document.
+Una fila de la tabla tiene más columnas (&) de las definidas. Si querías escribir &, usa \&.	A table row has more columns (&) than defined. To write a plain &, use \&.
+El carácter & solo se usa en tablas. Para escribirlo tal cual usa \&.	The & character is only for tables. To write it as text, use \&.
+Falta un \item dentro de la lista.	The list is missing an \item.
+Sobra un salto de línea \\. Para separar párrafos deja una línea en blanco.	There's an extra line break \\. To separate paragraphs, leave a blank line.
+Dos exponentes o subíndices seguidos. Agrúpalos con llaves: x^{a^{b}}.	Two superscripts or subscripts in a row. Group them with braces: x^{a^{b}}.
+Hay un carácter que esta fuente no admite (un emoji, por ejemplo). Quítalo o usa XeLaTeX.	There's a character this font can't show (an emoji, for example). Remove it or use XeLaTeX.
+Este documento necesita XeLaTeX. Añade «% !TeX program = xelatex» en la primera línea.	This document needs XeLaTeX. Add “% !TeX program = xelatex” on the first line.
+El mismo paquete se carga dos veces con opciones distintas. Deja una sola línea.	The same package is loaded twice with different options. Keep only one line.
+Ya existe una orden con ese nombre. Usa \renewcommand o elige otro.	A command with that name already exists. Use \renewcommand or pick another name.
+No hay ningún \label{{}}. Revisa el nombre de la referencia.	There's no \label{{}}. Check the name of the reference.
+Una referencia apunta a una etiqueta que no existe.	A reference points to a label that doesn't exist.
+«{}» no está en tu bibliografía. Revisa la clave en el archivo .bib.	“{}” isn't in your bibliography. Check the key in the .bib file.
+Una cita no está en la bibliografía.	A citation isn't in the bibliography.
+La misma etiqueta \label se usa dos veces. Cambia una de ellas.	The same \label is used twice. Change one of them.
+El texto se sale por el margen derecho. Suele arreglarse reescribiendo la frase o haciendo más estrecha la tabla o imagen.	Text runs past the right margin. Rewording the sentence, or narrowing the table or image, usually fixes it.
+Una línea ha quedado con demasiado espacio. Suele ser por un \\ de más al final de un párrafo.	A line has too much space. It's usually an extra \\ at the end of a paragraph.
+La página ha quedado demasiado llena o demasiado vacía. Normalmente se puede ignorar.	The page came out too full or too empty. You can usually ignore this.
+LaTeX del sistema	System LaTeX
+el documento no está en ninguna carpeta	the document isn't in any folder
+nombre de archivo no válido	invalid file name
+no se pudo leer {}	couldn't read {}
+no se pudo crear la carpeta de compilación	couldn't create the build folder
+no se pudo iniciar {}	couldn't start {}
+la compilación terminó, pero no apareció el PDF	compilation finished, but no PDF appeared
+No se pudieron descargar los paquetes	Couldn't download the packages
+La compilación ha fallado	Compilation failed
+La primera vez que usas un paquete hace falta Internet. Conéctate y vuelve a compilar.	You need Internet the first time you use a package. Connect and compile again.
+No se ha identificado la causa. Abre el registro completo para ver los detalles.	The cause wasn't identified. Open the full log for details.
+no hay motor disponible para este sistema; instala TeX Live	there's no engine for this system; install TeX Live
+no se encontró la carpeta de datos del usuario	couldn't find the user data folder
+no se pudo conectar con GitHub	couldn't connect to GitHub
+la descarga se ha interrumpido	the download was interrupted
+la descarga no coincide con la versión esperada y se ha descartado	the download doesn't match the expected version and was discarded
+el paquete descargado no contiene el motor	the downloaded package doesn't contain the engine
+no se pudo abrir el PDF: {}	couldn't open the PDF: {}
+no se pudo interpretar el PDF	couldn't read the PDF
+el PDF no tiene páginas	the PDF has no pages
+Escribe un nombre.	Type a name.
+El nombre no puede empezar ni terminar en punto.	The name can't start or end with a dot.
+El nombre no puede llevar / \ : * ? " < > |	The name can't contain / \ : * ? " < > |
+Windows reserva ese nombre; elige otro.	Windows reserves that name; choose another.
+No se pudo abrir la ventana: {}	Couldn't open the window: {}
+este archivo	this file
+cierra el entorno	closes the environment
+imagen	image
+archivo	file
+bibliografía	bibliography
+definida en el proyecto	defined in this project
+lista con viñetas	bulleted list
+lista numerada	numbered list
+lista de definiciones	description list
+ecuación numerada	numbered equation
+ecuación sin número	unnumbered equation
+ecuaciones alineadas	aligned equations
+alineadas sin número	aligned, no numbers
+imagen con pie	image with caption
+tabla con título	table with caption
+tabla	table
+texto centrado	centered text
+cita breve	short quote
+cita larga	long quote
+resumen	abstract
+texto literal	verbatim text
+código fuente (listings)	source code (listings)
+bloque lateral	side block
+función a trozos	piecewise function
+matriz ( )	matrix ( )
+matriz [ ]	matrix [ ]
+determinante	determinant
+teorema (amsthm)	theorem (amsthm)
+demostración (amsthm)	proof (amsthm)
+diapositiva (beamer)	slide (beamer)
+recuadro (beamer)	box (beamer)
+columnas (beamer)	columns (beamer)
+dibujo TikZ	TikZ drawing
+varias columnas (multicol)	several columns (multicol)
+bibliografía a mano	manual bibliography
+cuerpo del documento	document body
+artículo o trabajo corto	article or short paper
+informe o memoria con capítulos	report or thesis with chapters
+libro	book
+carta	letter
+presentación	presentation
+artículo (KOMA)	article (KOMA)
+informe (KOMA)	report (KOMA)
+figura suelta	standalone figure
+matemáticas	math
+símbolos matemáticos	math symbols
+imágenes	images
+enlaces e índice navegable	links and clickable contents
+idioma del documento	document language
+márgenes	margins
+tablas con buen aspecto	good-looking tables
+colores	colors
+ajustar listas	list layout
+código fuente	source code
+teoremas	theorems
+pies de figura	captions
+subfiguras	subfigures
+fijar figuras con [H]	pin figures with [H]
+encabezados y pies	headers and footers
+aspecto de los títulos	heading styles
+dibujos y diagramas	drawings and diagrams
+gráficas	plots
+unidades y números	units and numbers
+ajuste fino del texto	fine typography
+tipografía Latin Modern	Latin Modern typeface
+codificación de la fuente	font encoding
+fuentes del sistema (XeLaTeX)	system fonts (XeLaTeX)
+comillas	quotation marks
+citas	citations
+celdas de varias filas	multi-row cells
+tablas de ancho fijo	fixed-width tables
+tablas de varias páginas	multi-page tables
+varias columnas	several columns
+interlineado	line spacing
+espacio entre párrafos	space between paragraphs
+incluir otros PDF	include other PDFs
+recuadros de color	colored boxes
+referencias inteligentes	smart references
+sección	section
+subsección	subsection
+apartado	subsubsection
+capítulo	chapter
+párrafo con título	titled paragraph
+abrir un entorno	open an environment
+elemento de lista	list item
+negrita	bold
+cursiva	italic
+énfasis	emphasis
+subrayado	underline
+monoespaciado	monospaced
+versalitas	small caps
+color del texto	text color
+nota al pie	footnote
+etiqueta	label
+referencia a una etiqueta	reference to a label
+referencia a una ecuación	reference to an equation
+número de página	page number
+cita bibliográfica	citation
+enlace con texto	link with text
+dirección web	web address
+pie de figura o tabla	figure or table caption
+centrar	center
+insertar otro archivo	insert another file
+insertar un capítulo	insert a chapter
+cargar un paquete	load a package
+tipo de documento	document type
+título	title
+autor	author
+fecha	date
+fecha de hoy	today's date
+imprimir el título	print the title
+índice	table of contents
+índice de figuras	list of figures
+índice de tablas	list of tables
+página nueva	new page
+página nueva tras las figuras	new page after figures
+espacio vertical	vertical space
+espacio horizontal	horizontal space
+definir una orden	define a command
+estilo de bibliografía	bibliography style
+línea superior (booktabs)	top rule (booktabs)
+línea media (booktabs)	middle rule (booktabs)
+línea inferior (booktabs)	bottom rule (booktabs)
+línea de tabla	table line
+unir columnas	merge columns
+fracción	fraction
+raíz	root
+sumatorio	sum
+productorio	product
+integral	integral
+límite	limit
+derivada parcial	partial derivative
+nabla	nabla
+infinito	infinity
+paréntesis que se ajustan	auto-sized parentheses
+conjuntos ℝ, ℕ…	sets ℝ, ℕ…
+negrita matemática	math bold
+texto recto matemático	upright math text
+texto dentro de fórmula	text inside a formula
+vector	vector
+acento circunflejo	hat accent
+línea superior	overline
+punto de producto ·	product dot ·
+por ×	times ×
+más menos ±	plus-minus ±
+menor o igual ≤	less or equal ≤
+mayor o igual ≥	greater or equal ≥
+distinto ≠	not equal ≠
+aproximado ≈	approximately ≈
+equivalente ≡	equivalent ≡
+pertenece ∈	element of ∈
+no pertenece ∉	not an element of ∉
+subconjunto ⊂	subset ⊂
+unión ∪	union ∪
+intersección ∩	intersection ∩
+para todo ∀	for all ∀
+existe ∃	exists ∃
+flecha →	arrow →
+implica ⇒	implies ⇒
+equivale ⇔	if and only if ⇔
+puntos suspensivos …	ellipsis …
+puntos centrados ⋯	centered dots ⋯
+alfa	alpha
+épsilon	epsilon
+zeta	theta
+ro	rho
+fi	phi
+delta mayúscula	capital delta
+sigma mayúscula	capital sigma
+omega mayúscula	capital omega
+por	times
+punto	dot
+más menos	plus-minus
+menor o igual	less or equal
+mayor o igual	greater or equal
+distinto	not equal
+aproximado	approximately
+pertenece	element of
+subconjunto	subset
+unión	union
+intersección	intersection
+para todo	for all
+existe	exists
+flecha	arrow
+implica	implies
+beta	beta
+gamma	gamma
+delta	delta
+lambda	lambda
+mu	mu
+pi	pi
+sigma	sigma
+tau	tau
+omega	omega
+Artículo	Article
+Trabajo corto con resumen, tabla y bibliografía	Short paper with abstract, table and bibliography
+Memoria de proyecto	Project report
+Portada, índice y capítulos en archivos separados	Cover, contents and chapters in separate files
+Currículum	Résumé
+Una página, limpio y fácil de rellenar	One page, clean and easy to fill in
+Presentación	Presentation
+Diapositivas 16:9 con Beamer	16:9 slides with Beamer
+Apuntes	Lecture notes
+Definiciones, teoremas y ejemplos numerados	Numbered definitions, theorems and examples
+Carta	Letter
+Carta formal con remitente y asunto	Formal letter with sender and subject
+En blanco	Blank
+Lo mínimo para empezar a escribir	The bare minimum to start writing

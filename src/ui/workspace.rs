@@ -1,0 +1,2099 @@
+//! La ventana principal: archivos, editor, compilación y problemas.
+
+use std::cell::RefCell;
+use std::collections::HashSet;
+use std::ops::Range;
+use std::path::{Path, PathBuf};
+use std::rc::Rc;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::time::{Duration, SystemTime};
+
+use gpui::prelude::FluentBuilder as _;
+use gpui::*;
+use gpui_component::button::{Button, ButtonVariants as _};
+use gpui_component::input::{Editor, EditorState, Input, InputEvent, InputState, Position};
+use gpui_component::menu::{ContextMenuExt as _, DropdownMenu as _, PopupMenu, PopupMenuItem};
+use gpui_component::notification::Notification;
+use gpui_component::popover::Popover;
+use gpui_component::scroll::ScrollableElement as _;
+use gpui_component::spinner::Spinner;
+use gpui_component::{
+    ActiveTheme as _, Disableable as _, Icon, Selectable as _, Sizable as _, StyledExt as _, TitleBar, WindowExt as _,
+    h_flex, h_resizable, resizable_panel, v_flex,
+};
+use gpui_kit_assets::IconName;
+
+use super::completion::{LANGUAGE, LatexCompletion, Offered, caret_after_accept};
+use super::insert::{self, Snippet};
+use super::viewer::{Viewer, ViewerEvent};
+use super::*;
+use crate::core::complete::Index;
+use crate::core::engine::{self, Engine, EngineChoice, Output};
+use crate::core::i18n::{Lang, lang, set_lang, system_lang, t, tf};
+use crate::core::fixes::Fix;
+use crate::core::log::{Issue, Severity};
+use crate::core::outline::{self, Heading};
+use crate::core::pdf::Document;
+use crate::core::project::{self, Entry, FileKind};
+use crate::core::settings::{Settings, documents_dir};
+use crate::core::templates::TEMPLATES;
+use crate::core::{install, synctex::SyncTex};
+
+const AUTOSAVE: Duration = Duration::from_millis(500);
+const AUTOCOMPILE: Duration = Duration::from_millis(900);
+
+struct Doc {
+    path: PathBuf,
+    state: Entity<EditorState>,
+    dirty: bool,
+    /// Alguien más ha cambiado el archivo mientras había cambios sin guardar.
+    conflict: bool,
+    /// Por qué falló el último guardado, si falló.
+    save_error: Option<String>,
+    disk_time: Option<SystemTime>,
+    /// Lo último que se sabe que hay en el disco, con saltos `\n`.
+    saved: SharedString,
+    crlf: bool,
+    _subscription: Subscription,
+}
+
+struct Project {
+    root: PathBuf,
+    entries: Vec<Entry>,
+    collapsed: HashSet<PathBuf>,
+}
+
+#[derive(Default)]
+struct Build {
+    cancel: Option<Arc<AtomicBool>>,
+    downloads: Arc<AtomicUsize>,
+    /// Ha habido cambios durante la compilación: hay que repetirla.
+    again: bool,
+    issues: Vec<Issue>,
+    log: SharedString,
+    /// Resultado de la última: (sin errores, duración).
+    last: Option<(bool, Duration)>,
+    /// El PDF en memoria: el del disco puede estar a medio escribir.
+    pdf: Option<Arc<Vec<u8>>>,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Panel {
+    Closed,
+    Issues,
+    Log,
+}
+
+pub struct Workspace {
+    pub(super) settings: Settings,
+    engine: Option<Engine>,
+    project: Option<Project>,
+    /// El documento que se compila. Buscarlo lee archivos, así que se recuerda.
+    main: Option<PathBuf>,
+    docs: Vec<Doc>,
+    active: usize,
+    index: Rc<RefCell<Index>>,
+    offered: Offered,
+    build: Build,
+    panel: Panel,
+    viewer: Entity<Viewer>,
+    outline: Vec<(PathBuf, Heading)>,
+    words: usize,
+    installing: Option<f32>,
+    pub(super) template: usize,
+    pub(super) name_input: Entity<InputState>,
+    pub(super) create_error: Option<SharedString>,
+    table_size: (usize, usize),
+    save_task: Option<Task<()>>,
+    _subscriptions: Vec<Subscription>,
+}
+
+impl Workspace {
+    pub fn new(open: Option<PathBuf>, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let settings = Settings::load();
+        apply_language(settings.language);
+        theme::apply(settings.dark, cx);
+        let viewer = cx.new(Viewer::new);
+        let name_input = cx.new(|cx| InputState::new(window, cx).placeholder(t("Mi documento")));
+        let subscriptions = vec![
+            cx.subscribe_in(&viewer, window, |this, _, event: &ViewerEvent, window, cx| match event {
+                ViewerEvent::GoToSource { file, line } => this.go_to(file, *line, window, cx),
+                ViewerEvent::Export => this.export(window, cx),
+            }),
+            cx.subscribe_in(&name_input, window, |this, _, event: &InputEvent, window, cx| match event {
+                InputEvent::PressEnter { .. } => this.create_document(window, cx),
+                InputEvent::Change => {
+                    this.create_error = None;
+                    cx.notify();
+                }
+                _ => {}
+            }),
+            cx.observe_window_activation(window, |this, window, cx| {
+                if window.is_window_active() {
+                    this.check_disk(window, cx);
+                } else {
+                    this.save_all(cx);
+                }
+            }),
+            cx.on_app_quit(|this, cx| {
+                this.stop_build();
+                this.save_or_copy(cx);
+                // Un momento para que la compilación en marcha reciba la señal y no quede suelta.
+                let pause = cx.background_executor().timer(Duration::from_millis(150));
+                async move { pause.await }
+            }),
+        ];
+        let weak = cx.entity().downgrade();
+        window.on_window_should_close(cx, move |_, cx| {
+            let _ = weak.update(cx, |this, cx| {
+                this.stop_build();
+                this.save_or_copy(cx);
+            });
+            true
+        });
+
+        let mut this = Self {
+            engine: Engine::detect(settings.engine),
+            settings,
+            project: None,
+            main: None,
+            docs: Vec::new(),
+            active: 0,
+            index: Rc::default(),
+            offered: Rc::default(),
+            build: Build::default(),
+            panel: Panel::Closed,
+            viewer,
+            outline: Vec::new(),
+            words: 0,
+            installing: None,
+            template: 0,
+            name_input,
+            create_error: None,
+            table_size: (0, 0),
+            save_task: None,
+            _subscriptions: subscriptions,
+        };
+        if let Some(path) = open {
+            this.open_project(&path, window, cx);
+        }
+        this
+    }
+
+    // ---------------------------------------------------------------- Proyecto
+
+    /// Acepta una carpeta o un `.tex` suelto.
+    pub(super) fn open_project(&mut self, path: &Path, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(path) = project::full_path(path) else {
+            self.error(tf("No encuentro {}", &[&path.display()]), window, cx);
+            return;
+        };
+        let (root, file) = if path.is_dir() {
+            (path, None)
+        } else {
+            // Un capítulo suelto se abre dentro de su proyecto, si dice cuál es.
+            let main = std::fs::read_to_string(&path)
+                .ok()
+                .and_then(|text| project::magic(&text, "root"))
+                .and_then(|target| project::full_path(&path.parent()?.join(target)));
+            let near = main.as_deref().unwrap_or(&path).parent().unwrap_or(&path);
+            let root = if path.starts_with(near) { near } else { path.parent().unwrap_or(&path) };
+            (root.to_path_buf(), Some(path.clone()))
+        };
+        self.close_project(cx);
+        let entries = project::scan(&root);
+        *self.index.borrow_mut() = Index::build(&root, &entries);
+        let first = file.or_else(|| project::main_file(&root, None, &entries)).or_else(|| {
+            entries.iter().find(|e| !e.is_dir && project::kind(&e.path) == FileKind::Tex).map(|e| e.path.clone())
+        });
+        let name = root.file_name().unwrap_or_default().to_string_lossy().into_owned();
+        window.set_window_title(&format!("{name} — Tinta"));
+        self.settings.remember(&root);
+        self.settings.save();
+        self.project = Some(Project { root, entries, collapsed: HashSet::new() });
+        if let Some(first) = first {
+            self.open_file(&first, window, cx);
+            self.compile(window, cx);
+        }
+        cx.notify();
+    }
+
+    fn close_project(&mut self, cx: &mut Context<Self>) {
+        self.stop_build();
+        self.save_or_copy(cx);
+        self.save_task = None;
+        self.docs.clear();
+        self.active = 0;
+        self.project = None;
+        self.main = None;
+        // Una compilación en marcha conserva su señal hasta que acaba.
+        self.build = Build { cancel: self.build.cancel.take(), ..Build::default() };
+        self.panel = Panel::Closed;
+        self.outline.clear();
+        self.words = 0;
+        self.viewer.update(cx, |v, cx| v.clear(cx));
+        cx.notify();
+    }
+
+    pub(super) fn create_document(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let typed = self.name_input.read(cx).value();
+        let name = if typed.trim().is_empty() { t("Mi documento") } else { typed.trim() };
+        let result = project::valid_name(name).map_err(|e| e.to_string()).and_then(|name| {
+            let folder = documents_dir().join(name);
+            TEMPLATES[self.template].create(&folder, lang()).map(|_| folder).map_err(|e| match e.kind() {
+                std::io::ErrorKind::AlreadyExists => tf("Ya hay un documento llamado «{}».", &[&name]),
+                _ => tf("No se pudo crear: {}", &[&e]),
+            })
+        });
+        match result {
+            Ok(folder) => {
+                self.name_input.update(cx, |input, cx| input.set_value("", window, cx));
+                self.create_error = None;
+                self.open_project(&folder, window, cx);
+            }
+            Err(error) => {
+                self.create_error = Some(error.into());
+                cx.notify();
+            }
+        }
+    }
+
+    pub(super) fn open_folder(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let answer = cx.prompt_for_paths(PathPromptOptions {
+            files: false,
+            directories: true,
+            multiple: false,
+            prompt: Some(t("Abrir").into()),
+        });
+        cx.spawn_in(window, async move |this, cx| {
+            let answer = answer.await;
+            let _ = this.update_in(cx, |this, window, cx| match answer {
+                Ok(Ok(Some(paths))) => {
+                    if let Some(path) = paths.first() {
+                        this.open_project(path, window, cx);
+                    }
+                }
+                Ok(Err(error)) => this.error(tf("No se pudo abrir el selector: {}", &[&error]), window, cx),
+                _ => {}
+            });
+        })
+        .detach();
+    }
+
+    fn rescan(&mut self, cx: &mut Context<Self>) {
+        if let Some(project) = &mut self.project {
+            project.entries = project::scan(&project.root);
+            *self.index.borrow_mut() = Index::build(&project.root, &project.entries);
+            self.main = self.find_main();
+            cx.notify();
+        }
+    }
+
+    // ---------------------------------------------------------------- Archivos
+
+    fn open_file(&mut self, path: &Path, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(ix) = self.docs.iter().position(|d| d.path == path) {
+            self.activate(ix, window, cx);
+            return;
+        }
+        let kind = project::kind(path);
+        if matches!(kind, FileKind::Image | FileKind::Pdf) {
+            cx.open_with_system(path);
+            return;
+        }
+        // Nunca se «abre» un archivo desconocido: en un proyecto ajeno podría ser un programa.
+        const MAX: u64 = 5_000_000;
+        let readable = std::fs::metadata(path).is_ok_and(|m| m.len() <= MAX)
+            && (kind != FileKind::Other
+                || std::fs::read(path).is_ok_and(|b| !b.contains(&0) && std::str::from_utf8(&b).is_ok()));
+        if !readable {
+            cx.reveal_path(path);
+            return;
+        }
+        let text = match std::fs::read(path).map(String::from_utf8) {
+            Ok(Ok(text)) => text,
+            Ok(Err(_)) => {
+                self.error(t("Este archivo no está en UTF-8. Conviértelo antes de editarlo para no estropearlo."), window, cx);
+                return;
+            }
+            Err(error) => {
+                self.error(tf("No se pudo leer: {}", &[&error]), window, cx);
+                return;
+            }
+        };
+        let crlf = text.contains("\r\n");
+        let text: SharedString = normalized(&text).into();
+        let saved = text.clone();
+        let provider = Rc::new(LatexCompletion { index: self.index.clone(), offered: self.offered.clone() });
+        let wrap = self.settings.soft_wrap;
+        let is_tex = !matches!(kind, FileKind::Text | FileKind::Other) || path.extension().is_some_and(|e| e == "sty" || e == "cls");
+        let state = cx.new(|cx| {
+            let language = if kind == FileKind::Bib { "bib" } else if is_tex { LANGUAGE } else { "text" };
+            let mut state =
+                EditorState::new(window, cx).language(language).line_number(true).soft_wrap(wrap).default_value(text);
+            if is_tex {
+                state.lsp_mut().completion_provider = Some(provider);
+            }
+            state
+        });
+        let subscription = cx.subscribe_in(&state, window, |this, state, event: &InputEvent, window, cx| {
+            if matches!(event, InputEvent::Change) {
+                this.edited(state, window, cx);
+            }
+        });
+        self.docs.push(Doc {
+            path: path.to_path_buf(),
+            state,
+            dirty: false,
+            conflict: false,
+            save_error: None,
+            disk_time: disk_time(path),
+            saved,
+            crlf,
+            _subscription: subscription,
+        });
+        self.show_diagnostics(cx);
+        self.activate(self.docs.len() - 1, window, cx);
+    }
+
+    fn activate(&mut self, ix: usize, window: &mut Window, cx: &mut Context<Self>) {
+        self.active = ix;
+        if let Some(doc) = self.docs.get(ix) {
+            doc.state.update(cx, |state, cx| state.focus(window, cx));
+        }
+        self.main = self.find_main();
+        self.refresh_outline(cx);
+        cx.notify();
+    }
+
+    fn close_doc(&mut self, ix: usize, window: &mut Window, cx: &mut Context<Self>) {
+        if ix >= self.docs.len() {
+            return;
+        }
+        self.save_doc(ix, false, cx);
+        if self.docs[ix].dirty {
+            self.error(t("No se ha cerrado porque sus cambios no se pudieron guardar."), window, cx);
+            return;
+        }
+        self.docs.remove(ix);
+        let next = if self.active > ix || self.active >= self.docs.len() { self.active.saturating_sub(1) } else { self.active };
+        self.activate(next, window, cx);
+    }
+
+    fn edited(&mut self, state: &Entity<EditorState>, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(doc) = self.docs.iter_mut().find(|d| d.state == *state) else { return };
+        doc.dirty = true;
+        let caret = {
+            let state = state.read(cx);
+            caret_after_accept(state.text(), state.cursor(), &self.offered)
+        };
+        if let Some(caret) = caret {
+            state.update(cx, |state, cx| state.set_selected_range(caret..caret, cx));
+        }
+        self.save_task = Some(cx.spawn_in(window, async move |this, cx| {
+            cx.background_executor().timer(AUTOSAVE).await;
+            let auto = this.update_in(cx, |this, _, cx| {
+                this.save_all(cx);
+                this.refresh_outline(cx);
+                this.settings.auto_compile
+            });
+            if auto.unwrap_or(false) {
+                cx.background_executor().timer(AUTOCOMPILE).await;
+                let _ = this.update_in(cx, |this, window, cx| this.compile(window, cx));
+            }
+        }));
+        cx.notify();
+    }
+
+    fn save_doc(&mut self, ix: usize, force: bool, cx: &mut Context<Self>) {
+        let doc = &mut self.docs[ix];
+        if !doc.dirty {
+            return;
+        }
+        // Si otro programa lo ha tocado, no se pisa sin preguntar.
+        // La fecha sola no basta: OneDrive y los antivirus la cambian sin tocar el texto.
+        if !force && disk_time(&doc.path) != doc.disk_time {
+            if read_normalized(&doc.path).as_deref() != Some(doc.saved.as_ref()) {
+                doc.conflict = true;
+                cx.notify();
+                return;
+            }
+            doc.disk_time = disk_time(&doc.path);
+        }
+        // Lo pegado desde Windows puede traer sus propios saltos de línea.
+        let clean = doc.state.read(cx).value().replace("\r\n", "\n");
+        let mut text = clean.clone();
+        if doc.crlf {
+            text = text.replace('\n', "\r\n");
+        }
+        match project::write_atomic(&doc.path, text.as_bytes()) {
+            Ok(()) => {
+                doc.dirty = false;
+                doc.conflict = false;
+                doc.save_error = None;
+                doc.saved = clean.into();
+                doc.disk_time = disk_time(&doc.path);
+            }
+            Err(error) => doc.save_error = Some(error.to_string()),
+        }
+        cx.notify();
+    }
+
+    fn save_all(&mut self, cx: &mut Context<Self>) {
+        for ix in 0..self.docs.len() {
+            self.save_doc(ix, false, cx);
+        }
+    }
+
+    /// Antes de cerrar: lo que no se puede guardar en su sitio se deja en una copia al lado.
+    fn save_or_copy(&mut self, cx: &mut Context<Self>) {
+        self.save_all(cx);
+        for doc in self.docs.iter_mut().filter(|d| d.dirty) {
+            let stem = doc.path.file_stem().unwrap_or_default().to_string_lossy();
+            let ext = doc.path.extension().unwrap_or_default().to_string_lossy();
+            let text = doc.state.read(cx).value();
+            let written = [doc.path.parent().map(Path::to_path_buf), Some(documents_dir())]
+                .into_iter()
+                .flatten()
+                .flat_map(|dir| {
+                    let (stem, ext) = (stem.to_string(), ext.to_string());
+                    (1..100).map(move |n| dir.join(tf("{} (copia sin guardar {}).{}", &[&stem, &n, &ext])))
+                })
+                .filter(|copy| !copy.exists())
+                .take(100)
+                .any(|copy| project::write_atomic(&copy, text.as_bytes()).is_ok());
+            doc.dirty = !written;
+        }
+    }
+
+    fn save(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(doc) = self.docs.get(self.active) else { return };
+        if doc.conflict {
+            self.error(t("El archivo ha cambiado fuera de Tinta. Elige arriba con qué versión te quedas."), window, cx);
+            return;
+        }
+        self.save_all(cx);
+        if self.docs.iter().any(|d| d.dirty && !d.conflict) {
+            self.error(t("No se pudo guardar. Comprueba los permisos y el espacio en disco."), window, cx);
+        }
+        self.rescan(cx);
+        self.compile(window, cx);
+    }
+
+    /// Al volver a la ventana se recogen los cambios hechos por otros programas.
+    fn check_disk(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        for ix in 0..self.docs.len() {
+            let doc = &self.docs[ix];
+            let now = disk_time(&doc.path);
+            if now == doc.disk_time || now.is_none() {
+                continue;
+            }
+            if read_normalized(&doc.path).as_deref() == Some(doc.saved.as_ref()) {
+                self.docs[ix].disk_time = now;
+                continue;
+            }
+            if doc.dirty {
+                self.docs[ix].conflict = true;
+            } else {
+                self.reload(ix, window, cx);
+            }
+        }
+        self.rescan(cx);
+    }
+
+    fn reload(&mut self, ix: usize, window: &mut Window, cx: &mut Context<Self>) {
+        let Ok(text) = std::fs::read_to_string(&self.docs[ix].path) else { return };
+        let doc = &mut self.docs[ix];
+        doc.crlf = text.contains("\r\n");
+        doc.disk_time = disk_time(&doc.path);
+        let text = normalized(&text);
+        doc.saved = text.clone().into();
+        let state = doc.state.clone();
+        let cursor = state.read(cx).cursor_position();
+        state.update(cx, |state, cx| {
+            state.set_value(text, window, cx);
+            state.set_cursor_position(cursor, window, cx);
+        });
+        doc.dirty = false;
+        doc.conflict = false;
+        doc.save_error = None;
+        self.refresh_outline(cx);
+        cx.notify();
+    }
+
+    /// En el documento principal, el esquema y las palabras son los de todo el proyecto.
+    fn refresh_outline(&mut self, cx: &mut Context<Self>) {
+        let (outline, words) = match self.docs.get(self.active) {
+            Some(doc) => {
+                let read = |path: &Path| match self.docs.iter().find(|d| d.path == path) {
+                    Some(open) => Some(open.state.read(cx).value().to_string()),
+                    None => std::fs::read_to_string(path).ok(),
+                };
+                outline::project(&doc.path, &read)
+            }
+            None => (Vec::new(), 0),
+        };
+        self.outline = outline;
+        self.words = words;
+        cx.notify();
+    }
+
+    fn ask_name(
+        &mut self,
+        title: &'static str,
+        initial: &str,
+        accept: impl Fn(&mut Self, &str, &mut Window, &mut Context<Self>) -> Result<(), String> + 'static,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let input = cx.new(|cx| InputState::new(window, cx).default_value(initial.to_string()));
+        input.update(cx, |input, cx| input.focus(window, cx));
+        let error: Rc<RefCell<Option<String>>> = Rc::default();
+        let weak = cx.entity().downgrade();
+        let confirm = {
+            let (input, error) = (input.clone(), error.clone());
+            Rc::new(move |window: &mut Window, cx: &mut App| -> bool {
+                let name = input.read(cx).value();
+                let result = project::valid_name(&name).map_err(str::to_string).and_then(|name| {
+                    weak.update(cx, |this, cx| accept(this, name, window, cx)).unwrap_or(Ok(()))
+                });
+                *error.borrow_mut() = result.err();
+                window.refresh();
+                error.borrow().is_none()
+            })
+        };
+        window.open_dialog(cx, move |dialog, _, cx| {
+            let (on_enter, on_click) = (confirm.clone(), confirm.clone());
+            dialog
+                .title(title)
+                .w(px(420.))
+                .on_ok(move |_, window, cx| on_enter(window, cx))
+                .child(
+                    v_flex().gap_2().child(Input::new(&input)).when_some(error.borrow().clone(), |this, error| {
+                        this.child(div().text_sm().text_color(cx.theme().danger).child(error))
+                    }),
+                )
+                .footer(
+                    h_flex()
+                        .justify_end()
+                        .gap_2()
+                        .child(Button::new("cancelar").outline().label(t("Cancelar")).on_click(|_, window, cx| window.close_dialog(cx)))
+                        .child(Button::new("aceptar").primary().label(t("Aceptar")).on_click(move |_, window, cx| {
+                            if on_click(window, cx) {
+                                window.close_dialog(cx);
+                            }
+                        })),
+                )
+        });
+    }
+
+    fn new_file(&mut self, folder: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
+        self.ask_name(
+            t("Archivo nuevo"),
+            t("capitulo.tex"),
+            move |this, name, window, cx| {
+                let name = if name.contains('.') { name.to_string() } else { format!("{name}.tex") };
+                let path = folder.join(&name);
+                std::fs::OpenOptions::new().write(true).create_new(true).open(&path).map_err(|e| match e.kind() {
+                    std::io::ErrorKind::AlreadyExists => tf("Ya existe «{}».", &[&name]),
+                    _ => tf("No se pudo crear: {}", &[&e]),
+                })?;
+                this.rescan(cx);
+                this.open_file(&path, window, cx);
+                Ok(())
+            },
+            window,
+            cx,
+        );
+    }
+
+    fn rename(&mut self, path: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
+        let current = path.file_name().unwrap_or_default().to_string_lossy().into_owned();
+        self.ask_name(
+            t("Cambiar nombre"),
+            &current,
+            move |this, name, _, cx| {
+                let target = path.with_file_name(name);
+                if target == path {
+                    return Ok(());
+                }
+                // Cambiar solo mayúsculas en Windows es el mismo archivo, no un choque.
+                let same = target.canonicalize().ok().is_some_and(|t| path.canonicalize().ok() == Some(t));
+                if target.exists() && !same {
+                    return Err(tf("Ya existe «{}».", &[&name]));
+                }
+                this.save_all(cx);
+                if this.docs.iter().any(|d| d.dirty && d.path.starts_with(&path)) {
+                    return Err(t("Hay cambios sin guardar en ese archivo.").into());
+                }
+                std::fs::rename(&path, &target).map_err(|e| tf("No se pudo cambiar: {}", &[&e]))?;
+                for doc in &mut this.docs {
+                    if let Ok(rest) = doc.path.strip_prefix(&path) {
+                        doc.path = if rest.as_os_str().is_empty() { target.clone() } else { target.join(rest) };
+                    }
+                }
+                this.rescan(cx);
+                Ok(())
+            },
+            window,
+            cx,
+        );
+    }
+
+    fn delete(&mut self, path: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
+        let name = path.file_name().unwrap_or_default().to_string_lossy().into_owned();
+        let weak = cx.entity().downgrade();
+        window.open_alert_dialog(cx, move |alert, _, _| {
+            let (weak, path) = (weak.clone(), path.clone());
+            alert
+                .title(tf("¿Mover «{}» a la papelera?", &[&name]))
+                .description(t("Podrás recuperarlo desde la papelera del sistema."))
+                .confirm()
+                .ok_text("Mover a la papelera")
+                .cancel_text("Cancelar")
+                .on_ok(move |_, window, cx| {
+                    let _ = weak.update(cx, |this, cx| {
+                        if let Err(error) = trash::delete(&path) {
+                            this.error(tf("No se pudo mover a la papelera: {}", &[&error]), window, cx);
+                            return;
+                        }
+                        let current = this.docs.get(this.active).map(|d| d.path.clone());
+                        this.docs.retain(|d| !d.path.starts_with(&path));
+                        let next = current.and_then(|p| this.docs.iter().position(|d| d.path == p)).unwrap_or(0);
+                        this.rescan(cx);
+                        this.activate(next, window, cx);
+                    });
+                    true
+                })
+        });
+    }
+
+    fn error(&mut self, text: impl Into<SharedString>, window: &mut Window, cx: &mut Context<Self>) {
+        let text = text.into();
+        // `push_notification` toca la raíz de la ventana, que ahora puede estar en uso.
+        window.defer(cx, move |window, cx| window.push_notification(Notification::error(text), cx));
+    }
+
+    // -------------------------------------------------------------- Compilación
+
+    fn main_file(&self) -> Option<PathBuf> {
+        self.main.clone().filter(|m| m.is_file())
+    }
+
+    /// Los artículos, cartas y presentaciones no admiten capítulos.
+    fn has_chapters(&self, cx: &App) -> bool {
+        let Some(main) = &self.main else { return true };
+        let open = self.docs.iter().find(|d| d.path == *main).map(|d| d.state.read(cx).value().to_string());
+        let text = open.or_else(|| std::fs::read_to_string(main).ok()).unwrap_or_default();
+        !["{article}", "{letter}", "{beamer}", "{scrartcl}", "{standalone}"].iter().any(|class| {
+            text.lines().map(outline::strip_comment).any(|l| l.contains("\\documentclass") && l.contains(class))
+        })
+    }
+
+    fn find_main(&self) -> Option<PathBuf> {
+        let project = self.project.as_ref()?;
+        let active = self.docs.get(self.active).map(|d| d.path.as_path());
+        project::main_file(&project.root, active, &project.entries)
+    }
+
+    fn stop_build(&mut self) {
+        self.build.again = false;
+        if let Some(cancel) = &self.build.cancel {
+            cancel.store(true, Ordering::Relaxed);
+        }
+    }
+
+    fn compile(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.save_all(cx);
+        self.main = self.find_main();
+        let Some(engine) = self.engine.clone() else { return };
+        let Some(main) = self.main_file() else {
+            if self.project.is_some() {
+                self.build.issues = vec![Issue {
+                    severity: Severity::Error,
+                    file: None,
+                    line: None,
+                    message: t("No hay nada que compilar").into(),
+                    hint: Some(t("Ningún archivo .tex del proyecto tiene \\documentclass.").into()),
+                    fix: None,
+                }];
+                self.build.last = Some((false, Duration::ZERO));
+                self.panel = Panel::Issues;
+                cx.notify();
+            }
+            return;
+        };
+        if let Some(cancel) = &self.build.cancel {
+            // Dos compilaciones a la vez se pisarían los archivos auxiliares.
+            cancel.store(true, Ordering::Relaxed);
+            self.build.again = true;
+            return;
+        }
+        let cancel = Arc::new(AtomicBool::new(false));
+        self.build.cancel = Some(cancel.clone());
+        self.build.again = false;
+        let downloads = Arc::new(AtomicUsize::new(0));
+        self.build.downloads = downloads.clone();
+        self.watch_downloads(downloads.clone(), cx);
+        let target = main.clone();
+        let work = cx.background_executor().spawn(async move {
+            let mut output = engine::compile(&engine, &target, &cancel, &downloads)?;
+            let document = match output.pdf.take() {
+                Some(bytes) => Some((Document::open(bytes.clone())?, Arc::new(bytes))),
+                None => None,
+            };
+            anyhow::Ok((output, document))
+        });
+        cx.spawn_in(window, async move |this, cx| {
+            let result = work.await;
+            let _ = this.update_in(cx, |this, window, cx| this.compiled(main, result, window, cx));
+        })
+        .detach();
+        cx.notify();
+    }
+
+    /// Refresca la cuenta de paquetes descargados mientras dura esta compilación.
+    fn watch_downloads(&self, downloads: Arc<AtomicUsize>, cx: &mut Context<Self>) {
+        cx.spawn(async move |this, cx| {
+            let mut shown = 0;
+            loop {
+                cx.background_executor().timer(Duration::from_millis(300)).await;
+                let going = this.update(cx, |this, cx| {
+                    let now = downloads.load(Ordering::Relaxed);
+                    if now != shown {
+                        shown = now;
+                        cx.notify();
+                    }
+                    this.build.cancel.is_some() && Arc::ptr_eq(&this.build.downloads, &downloads)
+                });
+                if !going.unwrap_or(false) {
+                    break;
+                }
+            }
+        })
+        .detach();
+    }
+
+    fn apply_fix(&mut self, issue: &Issue, window: &mut Window, cx: &mut Context<Self>) {
+        self.edit_with_fix(issue, window, cx);
+        self.compile(window, cx);
+    }
+
+    fn apply_all_fixes(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let mut issues: Vec<Issue> = self.build.issues.iter().filter(|i| i.fix.is_some()).cloned().collect();
+        // De abajo arriba, y el preámbulo al final: así ningún cambio mueve las líneas siguientes.
+        issues.sort_by_key(|i| (i.fix.as_ref().is_some_and(Fix::in_main), std::cmp::Reverse(i.line)));
+        for issue in &issues {
+            self.edit_with_fix(issue, window, cx);
+        }
+        self.compile(window, cx);
+    }
+
+    fn edit_with_fix(&mut self, issue: &Issue, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(fix) = &issue.fix else { return };
+        let file = if fix.in_main() { self.main_file() } else { issue.file.clone() };
+        let Some(file) = file else { return };
+        self.open_file(&file, window, cx);
+        let Some(doc) = self.docs.iter().find(|d| d.path == file) else { return };
+        doc.state.update(cx, |state, cx| {
+            if let Some((range, new)) = fix.edit(&state.value(), issue.line) {
+                state.set_selected_range(range, cx);
+                state.replace(new, window, cx);
+            }
+        });
+    }
+
+    fn set_language(&mut self, language: Option<Lang>, window: &mut Window, cx: &mut Context<Self>) {
+        self.settings.language = language;
+        self.settings.save();
+        apply_language(language);
+        self.name_input.update(cx, |input, cx| input.set_placeholder(t("Mi documento"), window, cx));
+        // Las explicaciones de los problemas se escriben al compilar.
+        self.compile(window, cx);
+        cx.refresh_windows();
+    }
+
+    fn compiled(
+        &mut self,
+        main: PathBuf,
+        result: anyhow::Result<(Output, Option<(Arc<Document>, Arc<Vec<u8>>)>)>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.build.cancel = None;
+        if self.build.again {
+            self.compile(window, cx);
+            return;
+        }
+        // Puede llegar tarde, con otro proyecto ya abierto.
+        if self.project.as_ref().is_none_or(|p| !main.starts_with(&p.root)) {
+            return;
+        }
+        match result {
+            Ok((output, _)) if output.cancelled => {}
+            Ok((output, document)) => {
+                self.build.last = Some((output.ok, output.elapsed));
+                self.build.issues = output.issues;
+                self.build.log = output.log.into();
+                if let Some((document, bytes)) = document {
+                    self.build.pdf = Some(bytes);
+                    let sync: Option<SyncTex> = output.sync;
+                    self.viewer.update(cx, |viewer, cx| viewer.show(document, sync, cx));
+                }
+            }
+            Err(error) => {
+                self.build.last = Some((false, Duration::ZERO));
+                self.build.log = format!("{error:?}").into();
+                self.build.issues = vec![Issue {
+                    severity: Severity::Error,
+                    file: None,
+                    line: None,
+                    message: format!("{error:#}"),
+                    hint: None,
+                    fix: None,
+                }];
+            }
+        }
+        let errors = self.count(Severity::Error);
+        let encoding = self.build.issues.iter().any(|i| matches!(i.fix, Some(Fix::Encoding | Fix::Fonts)));
+        if (errors > 0 || encoding) && self.panel == Panel::Closed {
+            self.panel = Panel::Issues;
+        } else if errors == 0 && !encoding && self.panel == Panel::Issues {
+            self.panel = Panel::Closed;
+        }
+        self.show_diagnostics(cx);
+        cx.notify();
+    }
+
+    fn count(&self, severity: Severity) -> usize {
+        self.build.issues.iter().filter(|i| i.severity == severity).count()
+    }
+
+    /// Subraya en el editor las líneas con problemas.
+    fn show_diagnostics(&mut self, cx: &mut Context<Self>) {
+        use gpui_component::highlighter::{Diagnostic, DiagnosticSeverity};
+        for doc in &self.docs {
+            let text = doc.state.read(cx).value();
+            let lines: Vec<&str> = text.lines().collect();
+            let found: Vec<Diagnostic> = self
+                .build
+                .issues
+                .iter()
+                .filter(|i| i.severity != Severity::Layout && i.file.as_ref() == Some(&doc.path))
+                .filter_map(|issue| {
+                    let row = issue.line?.saturating_sub(1);
+                    let line = *lines.get(row as usize)?;
+                    let column = |byte: usize| line[..byte].chars().count() as u32;
+                    // Si se sabe qué orden falla se marca solo esa; si no, la línea entera.
+                    let culprit = issue.message.strip_prefix("Undefined control sequence: ").filter(|c| !c.is_empty());
+                    let (from, to) = match culprit.and_then(|c| line.find(c).map(|at| (at, at + c.len()))) {
+                        Some((from, to)) => (column(from), column(to)),
+                        None => (column(line.len() - line.trim_start().len()), column(line.len())),
+                    };
+                    let severity = match issue.severity {
+                        Severity::Error => DiagnosticSeverity::Error,
+                        _ => DiagnosticSeverity::Warning,
+                    };
+                    let message = issue.hint.clone().unwrap_or_else(|| issue.message.clone());
+                    Some(Diagnostic::new(Position::new(row, from)..Position::new(row, to), message).with_severity(severity))
+                })
+                .collect();
+            doc.state.update(cx, |state, cx| {
+                let text = state.text().clone();
+                if let Some(set) = state.diagnostics_mut() {
+                    set.reset(&text);
+                    set.extend(found);
+                }
+                cx.notify();
+            });
+        }
+    }
+
+    fn go_to(&mut self, file: &Path, line: u32, window: &mut Window, cx: &mut Context<Self>) {
+        let inside = self.project.as_ref().is_some_and(|p| file.starts_with(&p.root));
+        if !inside || !file.is_file() {
+            return;
+        }
+        self.open_file(file, window, cx);
+        self.go_to_line(line.saturating_sub(1), window, cx);
+    }
+
+    fn go_to_line(&mut self, row: u32, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(doc) = self.docs.get(self.active) {
+            doc.state.update(cx, |state, cx| {
+                state.set_cursor_position(Position::new(row, 0), window, cx);
+                state.focus(window, cx);
+            });
+        }
+    }
+
+    fn show_in_pdf(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(doc) = self.docs.get(self.active) else { return };
+        let (path, line) = (doc.path.clone(), doc.state.read(cx).cursor_position().line + 1);
+        if !self.viewer.update(cx, |v, cx| v.reveal(&path, line, cx)) {
+            window.push_notification(Notification::info(t("Esta parte todavía no está en el PDF. Compila y prueba otra vez.")), cx);
+        }
+    }
+
+    fn export(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let (Some(pdf), Some(project)) = (self.build.pdf.clone(), &self.project) else { return };
+        let name = project.root.file_name().unwrap_or_default().to_string_lossy().into_owned();
+        let folder = dirs::document_dir().unwrap_or_else(|| project.root.clone());
+        let answer = cx.prompt_for_new_path(&folder, Some(&format!("{name}.pdf")));
+        cx.spawn_in(window, async move |this, cx| {
+            let answer = answer.await;
+            let _ = this.update_in(cx, |this, window, cx| match answer {
+                Ok(Ok(Some(mut target))) => {
+                    if target.extension().is_none() {
+                        target.set_extension("pdf");
+                    }
+                    match std::fs::write(&target, pdf.as_slice()) {
+                        Ok(()) => {
+                            let shown = target.clone();
+                            window.push_notification(
+                                Notification::success(t("PDF guardado. Pulsa aquí para abrirlo."))
+                                    .on_click(move |_, _, cx| cx.open_with_system(&shown)),
+                                cx,
+                            );
+                        }
+                        // En Windows, Acrobat y otros visores bloquean el PDF que tienen abierto.
+                        Err(error) if error.kind() == std::io::ErrorKind::PermissionDenied || error.raw_os_error() == Some(32) => {
+                            this.error(t("No se pudo guardar. Si tienes ese PDF abierto en otro programa, ciérralo y prueba otra vez."), window, cx)
+                        }
+                        Err(error) => this.error(tf("No se pudo guardar el PDF: {}", &[&error]), window, cx),
+                    }
+                }
+                Ok(Err(error)) => this.error(tf("No se pudo abrir el selector: {}", &[&error]), window, cx),
+                _ => {}
+            });
+        })
+        .detach();
+    }
+
+    fn install_engine(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.installing.is_some() {
+            return;
+        }
+        self.installing = Some(0.0);
+        let shared = Arc::new(std::sync::atomic::AtomicU32::new(0));
+        let progress = shared.clone();
+        let work = cx.background_executor().spawn(async move {
+            install::install(|value| progress.store((value * 1000.0) as u32, Ordering::Relaxed))
+        });
+        cx.spawn(async move |this, cx| {
+            loop {
+                cx.background_executor().timer(Duration::from_millis(120)).await;
+                let value = shared.load(Ordering::Relaxed) as f32 / 1000.0;
+                let going = this.update(cx, |this, cx| {
+                    let going = this.installing.is_some();
+                    if going {
+                        this.installing = Some(value);
+                        cx.notify();
+                    }
+                    going
+                });
+                if !going.unwrap_or(false) {
+                    break;
+                }
+            }
+        })
+        .detach();
+        cx.spawn_in(window, async move |this, cx| {
+            let result = work.await;
+            let _ = this.update_in(cx, |this, window, cx| {
+                this.installing = None;
+                match result {
+                    Ok(_) => {
+                        this.engine = Engine::detect(this.settings.engine);
+                        this.compile(window, cx);
+                    }
+                    Err(error) => this.error(tf("No se pudo instalar el motor: {}", &[&format!("{error:#}")]), window, cx),
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+        cx.notify();
+    }
+
+    fn choose_engine(&mut self, choice: EngineChoice, window: &mut Window, cx: &mut Context<Self>) {
+        self.settings.engine = choice;
+        self.settings.save();
+        self.engine = Engine::detect(choice);
+        self.compile(window, cx);
+        cx.notify();
+    }
+
+    // ---------------------------------------------------------------- Insertar
+
+    fn insert(&mut self, snippet: Snippet, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(doc) = self.docs.get(self.active) else { return };
+        doc.state.update(cx, |state, cx| {
+            let text = state.value();
+            let (range, new, selection): (Range<usize>, String, Range<usize>) =
+                insert::apply(&text, state.selected_range(), &snippet);
+            state.set_selected_range(range, cx);
+            state.replace(new, window, cx);
+            state.set_selected_range(selection, cx);
+            state.focus(window, cx);
+        });
+    }
+
+    fn insert_symbol(&mut self, code: &'static str, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(doc) = self.docs.get(self.active) else { return };
+        doc.state.update(cx, |state, cx| {
+            let text = state.value();
+            let at = state.selected_range();
+            let math = insert::in_math(&text[..at.start]);
+            // «\alpha» seguido de una letra sería otra orden.
+            let space = code.ends_with(|c: char| c.is_ascii_alphabetic())
+                && text[at.end..].starts_with(|c: char| c.is_ascii_alphabetic());
+            let new = match (math, space) {
+                (true, true) => format!("{code} "),
+                (true, false) => code.to_string(),
+                (false, _) => format!("${code}$"),
+            };
+            state.replace(new, window, cx);
+            state.focus(window, cx);
+        });
+    }
+
+    /// Los botones no deben provocar un error por un paquete que falta.
+    fn need_package(&mut self, name: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(main) = self.main_file() else { return };
+        if let Some(doc) = self.docs.iter().find(|d| d.path == main) {
+            doc.state.update(cx, |state, cx| {
+                let text = state.value();
+                if let Some((at, line)) = project::package_insertion(&text, name) {
+                    let selection = state.selected_range();
+                    let shift = |i: usize| if i >= at { i + line.len() } else { i };
+                    let selection = shift(selection.start)..shift(selection.end);
+                    state.set_selected_range(at..at, cx);
+                    state.insert(line, window, cx);
+                    state.set_selected_range(selection, cx);
+                }
+            });
+        } else if let Ok(mut text) = std::fs::read_to_string(&main) {
+            if let Some((at, line)) = project::package_insertion(&text, name) {
+                text.insert_str(at, &line);
+                if let Err(error) = project::write_atomic(&main, text.as_bytes()) {
+                    self.error(tf("No se pudo añadir el paquete {}: {}", &[&name, &error]), window, cx);
+                }
+            }
+        }
+    }
+
+    fn insert_table(&mut self, rows: usize, columns: usize, window: &mut Window, cx: &mut Context<Self>) {
+        self.need_package("booktabs", window, cx);
+        // Sin él, el título queda pegado a la primera línea de la tabla.
+        self.need_package("caption", window, cx);
+        self.insert(Snippet::Block(insert::table(rows, columns)), window, cx);
+    }
+
+    fn pick_image(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let answer = cx.prompt_for_paths(PathPromptOptions {
+            files: true,
+            directories: false,
+            multiple: true,
+            prompt: Some(t("Insertar").into()),
+        });
+        cx.spawn_in(window, async move |this, cx| {
+            if let Ok(Ok(Some(paths))) = answer.await {
+                let _ = this.update_in(cx, |this, window, cx| this.insert_images(&paths, window, cx));
+            }
+        })
+        .detach();
+    }
+
+    fn insert_images(&mut self, paths: &[PathBuf], window: &mut Window, cx: &mut Context<Self>) {
+        let Some(main_dir) = self.main_file().and_then(|m| m.parent().map(Path::to_path_buf)) else { return };
+        if !self.docs.get(self.active).is_some_and(|d| project::kind(&d.path) == FileKind::Tex) {
+            self.error(t("Abre primero el archivo .tex donde va la imagen."), window, cx);
+            return;
+        }
+        for path in paths {
+            if !is_picture(path) {
+                self.error(t("Ese archivo no es una imagen que se pueda usar (PNG, JPG, PDF, BMP, GIF, WebP o TIFF)."), window, cx);
+                continue;
+            }
+            match project::import_image(&main_dir, path) {
+                Ok(relative) => self.place_image(&relative, window, cx),
+                Err(error) => self.error(tf("No se pudo copiar la imagen: {}", &[&error]), window, cx),
+            }
+        }
+    }
+
+    fn place_image(&mut self, relative: &str, window: &mut Window, cx: &mut Context<Self>) {
+        self.need_package("graphicx", window, cx);
+        self.insert(Snippet::Block(insert::figure(relative)), window, cx);
+        self.rescan(cx);
+    }
+
+    /// Pegar una captura de pantalla la guarda en el proyecto y la coloca.
+    fn paste(&mut self, item: &ClipboardItem, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        for entry in item.entries() {
+            match entry {
+                ClipboardEntry::Image(image) => {
+                    // Las capturas de Windows llegan como BMP; se guardan como PNG.
+                    let ext = match image.format {
+                        ImageFormat::Png => "png",
+                        ImageFormat::Jpeg => "jpg",
+                        ImageFormat::Svg => continue,
+                        _ => "otro",
+                    };
+                    let Some(dir) = self.main_file().and_then(|m| m.parent().map(Path::to_path_buf)) else { return false };
+                    if !self.docs.get(self.active).is_some_and(|d| project::kind(&d.path) == FileKind::Tex) {
+                        return false;
+                    }
+                    match project::import_image_bytes(&dir, t("captura"), ext, image.bytes.clone()) {
+                        Ok(relative) => self.place_image(&relative, window, cx),
+                        Err(error) => self.error(tf("No se pudo pegar la imagen: {}", &[&error]), window, cx),
+                    }
+                    return true;
+                }
+                ClipboardEntry::ExternalPaths(paths)
+                    if paths.paths().iter().all(|p| is_picture(p)) =>
+                {
+                    let paths = paths.paths().to_vec();
+                    self.insert_images(&paths, window, cx);
+                    return true;
+                }
+                _ => {}
+            }
+        }
+        false
+    }
+
+    // ---------------------------------------------------------------- Interfaz
+
+    fn menu_action(
+        cx: &Context<Self>,
+        f: impl Fn(&mut Self, &mut Window, &mut Context<Self>) + 'static,
+    ) -> impl Fn(&ClickEvent, &mut Window, &mut App) + 'static {
+        let weak = cx.entity().downgrade();
+        move |_, window, cx| {
+            let _ = weak.update(cx, |this, cx| f(this, window, cx));
+        }
+    }
+
+    fn render_title(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
+        let weak = cx.entity().downgrade();
+        let name = self.project.as_ref().map(|p| p.root.file_name().unwrap_or_default().to_string_lossy().into_owned());
+        let running = self.build.cancel.is_some();
+        let ready = self.engine.is_some() && self.project.is_some();
+        let close = cx.entity().downgrade();
+
+        TitleBar::new()
+            .h(px(44.))
+            .on_close_window(move |_, window, cx| {
+                let _ = close.update(cx, |this, cx| {
+                    this.stop_build();
+                    this.save_or_copy(cx);
+                });
+                window.remove_window();
+            })
+            .child(
+                h_flex()
+                    .flex_1()
+                    .min_w_0()
+                    .gap_2()
+                    .child(
+                        Button::new("menu").ghost().small().icon(IconName::Menu).tooltip(t("Menú")).dropdown_menu(
+                            move |menu, window, cx| match weak.upgrade() {
+                                Some(this) => this.update(cx, |this, cx| this.main_menu(cx)).fill(menu, window, cx),
+                                None => menu,
+                            },
+                        ),
+                    )
+                    .child(div().font_semibold().truncate().child(name.unwrap_or_else(|| "Tinta".into()))),
+            )
+            .when(self.project.is_some(), |this| {
+                this.child(
+                    h_flex()
+                        .gap_2()
+                        .pr_3()
+                        .child(
+                            Button::new("auto")
+                                .ghost()
+                                .small()
+                                .icon(if self.settings.auto_compile { IconName::Zap } else { IconName::ZapOff })
+                                .label(if self.settings.auto_compile { t("Automático") } else { t("Manual") })
+                                .tooltip(t("Compilar solo al dejar de escribir"))
+                                .on_click(cx.listener(|this, _, window, cx| {
+                                    this.settings.auto_compile = !this.settings.auto_compile;
+                                    this.settings.save();
+                                    if this.settings.auto_compile {
+                                        this.compile(window, cx);
+                                    }
+                                    cx.notify();
+                                })),
+                        )
+                        .child(if running {
+                            Button::new("parar")
+                                .small()
+                                .outline()
+                                .icon(IconName::Square)
+                                .label(t("Parar"))
+                                .on_click(cx.listener(|this, _, _, _| this.stop_build()))
+                        } else {
+                            Button::new("compilar")
+                                .small()
+                                .primary()
+                                .icon(IconName::Play)
+                                .label(t("Compilar"))
+                                .disabled(!ready)
+                                .tooltip_with_action(t("Compilar"), &Compile, None)
+                                .on_click(cx.listener(|this, _, window, cx| this.compile(window, cx)))
+                        }),
+                )
+            })
+    }
+
+    fn main_menu(&self, cx: &Context<Self>) -> MainMenu {
+        let act = |f: fn(&mut Self, &mut Window, &mut Context<Self>)| -> Click { Rc::new(Self::menu_action(cx, f)) };
+        let choose = |choice: EngineChoice| -> Click {
+            Rc::new(Self::menu_action(cx, move |this, window, cx| this.choose_engine(choice, window, cx)))
+        };
+        let speak = |language: Option<Lang>| -> Click {
+            Rc::new(Self::menu_action(cx, move |this, window, cx| this.set_language(language, window, cx)))
+        };
+        MainMenu {
+            new: act(|this, window, cx| this.new_document(window, cx)),
+            open: act(|this, window, cx| this.open_folder(window, cx)),
+            export: self.build.pdf.is_some().then(|| act(|this, window, cx| this.export(window, cx))),
+            reveal: self.project.is_some().then(|| {
+                act(|this, _, cx| {
+                    if let Some(project) = &this.project {
+                        cx.reveal_path(&project.root);
+                    }
+                })
+            }),
+            dark: (
+                self.settings.dark,
+                act(|this, _, cx| {
+                    this.settings.dark = !this.settings.dark;
+                    this.settings.save();
+                    theme::apply(this.settings.dark, cx);
+                    cx.refresh_windows();
+                }),
+            ),
+            wrap: (
+                self.settings.soft_wrap,
+                act(|this, window, cx| {
+                    this.settings.soft_wrap = !this.settings.soft_wrap;
+                    this.settings.save();
+                    let wrap = this.settings.soft_wrap;
+                    for doc in &this.docs {
+                        doc.state.update(cx, |state, cx| state.set_soft_wrap(wrap, window, cx));
+                    }
+                }),
+            ),
+            language: self.settings.language,
+            languages: [
+                (t("Igual que el sistema"), None, speak(None)),
+                ("Español", Some(Lang::Es), speak(Some(Lang::Es))),
+                ("English", Some(Lang::En), speak(Some(Lang::En))),
+            ],
+            engine: self.settings.engine,
+            engines: [
+                (t("Elegir automáticamente"), EngineChoice::Auto, choose(EngineChoice::Auto)),
+                ("Tectonic", EngineChoice::Tectonic, choose(EngineChoice::Tectonic)),
+                (t("LaTeX del sistema (TeX Live, MiKTeX)"), EngineChoice::System, choose(EngineChoice::System)),
+            ],
+        }
+    }
+
+    fn new_document(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.close_project(cx);
+        if self.docs.is_empty() {
+            window.set_window_title("Tinta");
+            self.name_input.update(cx, |input, cx| input.focus(window, cx));
+        }
+    }
+
+    fn render_toolbar(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
+        let theme = cx.theme().clone();
+        let editable = self.docs.get(self.active).is_some_and(|d| project::kind(&d.path) == FileKind::Tex);
+        let weak = cx.entity().downgrade();
+        let button = |id: &'static str, icon: IconName, tip: &'static str| {
+            Button::new(id).ghost().small().icon(icon).tooltip(tip).disabled(!editable)
+        };
+        let line = || div().w(px(1.)).h(px(18.)).mx_1().bg(theme.border);
+
+        let headings = {
+            let weak = weak.clone();
+            Button::new("titulos").ghost().small().label(t("Título")).dropdown_caret(true).disabled(!editable).dropdown_menu(
+                move |menu, _, cx| {
+                    let chapters = weak.update(cx, |this, cx| this.has_chapters(cx)).unwrap_or(true);
+                    let levels = [
+                        (t("Capítulo (solo en report y book)"), "\\chapter{"),
+                        (t("Sección"), "\\section{"),
+                        (t("Subsección"), "\\subsection{"),
+                        (t("Apartado"), "\\subsubsection{"),
+                    ];
+                    levels.into_iter().fold(menu, |menu, (label, open)| {
+                        let weak = weak.clone();
+                        let off = open == "\\chapter{" && !chapters;
+                        menu.item(PopupMenuItem::new(label).disabled(off).on_click(move |_, window, cx| {
+                            let snippet = Snippet::Block(format!("{open}|}}"));
+                            let _ = weak.update(cx, |this, cx| this.insert(snippet, window, cx));
+                        }))
+                    })
+                },
+            )
+        };
+
+        let (hover_rows, hover_columns) = self.table_size;
+        let tables = {
+            let weak = weak.clone();
+            Popover::new(t("tabla")).trigger(button("tabla-boton", IconName::Table, t("Tabla"))).content(move |_, _, cx| {
+                let theme = cx.theme().clone();
+                let popover = cx.entity();
+                let text = if hover_rows == 0 {
+                    t("Elige filas y columnas").to_string()
+                } else {
+                    tf("{} filas × {} columnas", &[&hover_rows, &hover_columns])
+                };
+                v_flex()
+                    .gap_2()
+                    .child(div().text_sm().child(text))
+                    .child(v_flex().gap_1().children((1..=6usize).map(|row| {
+                        let (weak, theme, popover) = (weak.clone(), theme.clone(), popover.clone());
+                        h_flex().gap_1().children((1..=6usize).map(move |column| {
+                            let on = row <= hover_rows && column <= hover_columns;
+                            let (enter, click, popover) = (weak.clone(), weak.clone(), popover.clone());
+                            div()
+                                .id(("celda", row * 10 + column))
+                                .size(px(22.))
+                                .rounded(px(3.))
+                                .border_1()
+                                .border_color(if on { theme.primary } else { theme.border })
+                                .bg(if on { theme.primary.opacity(0.3) } else { theme.background })
+                                .on_mouse_move(move |_, _, cx| {
+                                    let _ = enter.update(cx, |this, cx| {
+                                        if this.table_size != (row, column) {
+                                            this.table_size = (row, column);
+                                            cx.notify();
+                                        }
+                                    });
+                                })
+                                .on_click(move |_, window, cx| {
+                                    popover.update(cx, |popover, cx| popover.dismiss(window, cx));
+                                    let _ = click.update(cx, |this, cx| {
+                                        this.table_size = (0, 0);
+                                        this.insert_table(row, column, window, cx);
+                                    });
+                                })
+                        }))
+                    })))
+            })
+        };
+
+        let symbols = {
+            let weak = weak.clone();
+            Popover::new("simbolos").trigger(button("simbolos-boton", IconName::Omega, t("Símbolos"))).content(
+                move |_, _, cx| {
+                    let theme = cx.theme().clone();
+                    h_flex().w(px(330.)).flex_wrap().gap_1().children(insert::SYMBOLS.iter().enumerate().map(
+                        |(ix, (shown, code, name))| {
+                            let weak = weak.clone();
+                            Button::new(("simbolo", ix))
+                                .ghost()
+                                .w(px(29.))
+                                .h(px(30.))
+                                .px_0()
+                                .tooltip(format!("{}  {code}", t(name)))
+                                .child(div().text_color(theme.foreground).child(*shown))
+                                .on_click(move |_, window, cx| {
+                                    let _ = weak.update(cx, |this, cx| this.insert_symbol(code, window, cx));
+                                })
+                        },
+                    ))
+                },
+            )
+        };
+
+        let insert = |snippet: Snippet| {
+            cx.listener(move |this, _: &ClickEvent, window, cx| this.insert(snippet.clone(), window, cx))
+        };
+        // En ventanas estrechas los botones pasan a otra fila en vez de quedar cortados.
+        h_flex()
+            .min_h(px(38.))
+            .py(px(4.))
+            .flex_wrap()
+            .flex_none()
+            .w_full()
+            .px_2()
+            .gap(px(2.))
+            .border_b_1()
+            .border_color(theme.border)
+            .bg(theme.sidebar)
+            .child(headings)
+            .child(line())
+            .child(
+                button(t("negrita"), IconName::Bold, t("Negrita (Ctrl+B)")).on_click(insert(Snippet::Wrap("\\textbf{", "}"))),
+            )
+            .child(
+                button(t("cursiva"), IconName::Italic, t("Cursiva (Ctrl+I)")).on_click(insert(Snippet::Wrap("\\textit{", "}"))),
+            )
+            .child(button("codigo", IconName::Code, t("Código")).on_click(insert(Snippet::Wrap("\\texttt{", "}"))))
+            .child(line())
+            .child(button("lista", IconName::List, t("Lista")).on_click(insert(Snippet::List("itemize"))))
+            .child(
+                button("numerada", IconName::ListOrdered, t("Lista numerada")).on_click(insert(Snippet::List("enumerate"))),
+            )
+            .child(tables)
+            .child(
+                button(t("imagen"), IconName::Image, t("Imagen (también puedes arrastrarla o pegarla)"))
+                    .on_click(cx.listener(|this, _, window, cx| this.pick_image(window, cx))),
+            )
+            .child(line())
+            .child(
+                button("formula", IconName::Radical, t("Fórmula en la línea (Ctrl+M)"))
+                    .on_click(insert(Snippet::Wrap("$", "$"))),
+            )
+            .child(
+                button("ecuacion", IconName::SquareSigma, t("Ecuación centrada"))
+                    .on_click(insert(Snippet::Block("\\begin{equation}\n  |\n\\end{equation}".into()))),
+            )
+            .child(symbols)
+            .child(line())
+            .child(button("enlace", IconName::Link, t("Enlace")).on_click(cx.listener(|this, _, window, cx| {
+                this.need_package("hyperref", window, cx);
+                this.insert(Snippet::Wrap("\\href{https://}{", "}"), window, cx);
+            })))
+            .child(
+                button("nota", IconName::Superscript, t("Nota al pie")).on_click(insert(Snippet::Wrap("\\footnote{", "}"))),
+            )
+            .child(div().flex_1())
+            .child(
+                button("ver-pdf", IconName::ScanSearch, t("Ver esta línea en el PDF (Ctrl+J)"))
+                    .on_click(cx.listener(|this, _, window, cx| this.show_in_pdf(window, cx))),
+            )
+    }
+
+    fn render_sidebar(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
+        let theme = cx.theme().clone();
+        let Some(project) = &self.project else { return div().into_any_element() };
+        let root = project.root.clone();
+        let active = self.docs.get(self.active).map(|d| d.path.clone());
+        let main = self.main.clone();
+        let weak = cx.entity().downgrade();
+        let line = active.as_ref().map(|_| self.docs[self.active].state.read(cx).cursor_position().line);
+        let current_heading = line.and_then(|line| self.outline.iter().rposition(|(file, h)| Some(file) == active.as_ref() && h.line <= line));
+
+        let visible = project.entries.iter().filter(|e| {
+            !e.path.ancestors().skip(1).take_while(|a| *a != root.as_path()).any(|a| project.collapsed.contains(a))
+        });
+        let files = visible.enumerate().map(|(ix, entry)| {
+            let kind = project::kind(&entry.path);
+            let icon = match (entry.is_dir, kind) {
+                (true, _) if project.collapsed.contains(&entry.path) => IconName::ChevronRight,
+                (true, _) => IconName::ChevronDown,
+                (_, FileKind::Tex) => IconName::FileText,
+                (_, FileKind::Bib) => IconName::BookMarked,
+                (_, FileKind::Image) => IconName::Image,
+                _ => IconName::File,
+            };
+            let selected = active.as_ref() == Some(&entry.path);
+            let is_main = main.as_ref() == Some(&entry.path);
+            let (path, is_dir) = (entry.path.clone(), entry.is_dir);
+            let (weak, menu_path) = (weak.clone(), entry.path.clone());
+            h_flex()
+                .id(("archivo", ix))
+                .h(px(28.))
+                .pl(px(10. + 14. * entry.depth as f32))
+                .pr_2()
+                .gap_2()
+                .cursor_pointer()
+                .text_sm()
+                .when(selected, |this| this.bg(theme.accent).font_medium())
+                .hover(|s| s.bg(theme.accent))
+                .child(Icon::new(icon).size_4().flex_none().text_color(theme.muted_foreground))
+                .child(div().flex_1().min_w_0().truncate().child(entry.name.clone()))
+                .when(is_main, |this| {
+                    this.child(div().flex_none().text_xs().text_color(theme.primary).child(t("principal")))
+                })
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    if is_dir {
+                        if let Some(project) = &mut this.project {
+                            if !project.collapsed.remove(&path) {
+                                project.collapsed.insert(path.clone());
+                            }
+                        }
+                        cx.notify();
+                    } else {
+                        this.open_file(&path, window, cx);
+                    }
+                }))
+                .context_menu(move |menu, _, _| {
+                    let item = |label: &'static str, icon: IconName, f: fn(&mut Self, PathBuf, &mut Window, &mut Context<Self>)| {
+                        let (weak, path) = (weak.clone(), menu_path.clone());
+                        PopupMenuItem::new(label).icon(icon).on_click(move |_, window, cx| {
+                            let _ = weak.update(cx, |this, cx| f(this, path.clone(), window, cx));
+                        })
+                    };
+                    menu.when(is_dir, |menu| {
+                        menu.item(item(t("Archivo nuevo aquí"), IconName::FilePlus, |this, path, window, cx| {
+                            this.new_file(path, window, cx)
+                        }))
+                    })
+                    .item(item(t("Cambiar nombre"), IconName::Pencil, |this, path, window, cx| this.rename(path, window, cx)))
+                    .item(item(t("Mostrar en su carpeta"), IconName::FolderOpen, |_, path, _, cx| cx.reveal_path(&path)))
+                    .separator()
+                    .item(item(t("Mover a la papelera"), IconName::Trash, |this, path, window, cx| {
+                        this.delete(path, window, cx)
+                    }))
+                })
+        });
+
+        let headings = self.outline.iter().enumerate().map(|(ix, (file, heading))| {
+            let (file, line) = (file.clone(), heading.line + 1);
+            div()
+                .id(("titulo", ix))
+                .h(px(26.))
+                .flex()
+                .items_center()
+                .pl(px(12. + 12. * heading.level as f32))
+                .pr_2()
+                .cursor_pointer()
+                .text_sm()
+                .text_color(if current_heading == Some(ix) { theme.primary } else { theme.foreground })
+                .hover(|s| s.bg(theme.accent))
+                .child(div().min_w_0().truncate().child(heading.title.clone()))
+                .on_click(cx.listener(move |this, _, window, cx| this.go_to(&file, line, window, cx)))
+        });
+
+        let title = |text: &'static str| div().text_sm().font_semibold().child(text);
+        v_flex()
+            .size_full()
+            .bg(theme.sidebar)
+            .child(
+                h_flex().h(px(38.)).flex_none().pl_3().pr_2().justify_between().child(title(t("Archivos"))).child(
+                    Button::new("archivo-nuevo").ghost().small().icon(IconName::FilePlus).tooltip(t("Archivo nuevo")).on_click(
+                        cx.listener(|this, _, window, cx| {
+                            if let Some(root) = this.project.as_ref().map(|p| p.root.clone()) {
+                                this.new_file(root, window, cx);
+                            }
+                        }),
+                    ),
+                ),
+            )
+            .child(div().id("archivos").flex_1().min_h_0().overflow_y_scrollbar().children(files))
+            .child(
+                h_flex().h(px(38.)).flex_none().px_3().border_t_1().border_color(theme.border).child(title(t("Esquema"))),
+            )
+            .child(div().id("esquema").flex_1().min_h_0().overflow_y_scrollbar().map(|this| {
+                if self.outline.is_empty() {
+                    this.child(
+                        div().px_3().text_sm().text_color(theme.muted_foreground).child(t("Las secciones aparecerán aquí.")),
+                    )
+                } else {
+                    this.children(headings)
+                }
+            }))
+            .into_any_element()
+    }
+
+    fn render_editor(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
+        let theme = cx.theme().clone();
+        let toolbar = self.render_toolbar(cx).into_any_element();
+        let panel = (self.panel != Panel::Closed).then(|| self.render_panel(cx).into_any_element());
+        let tabs = self.docs.iter().enumerate().map(|(ix, doc)| {
+            let selected = ix == self.active;
+            let name = doc.path.file_name().unwrap_or_default().to_string_lossy().into_owned();
+            h_flex()
+                .id(("pestana", ix))
+                .group("pestana")
+                .h_full()
+                .pl_3()
+                .pr_1()
+                .gap_1()
+                .flex_none()
+                .text_sm()
+                .cursor_pointer()
+                .border_r_1()
+                .border_color(theme.border)
+                .text_color(if selected { theme.foreground } else { theme.muted_foreground })
+                .when(selected, |this| this.bg(theme.background))
+                .child(name)
+                .child(if doc.dirty {
+                    div()
+                        .size(px(20.))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .child(div().size(px(7.)).rounded_full().bg(theme.primary))
+                        .into_any_element()
+                } else {
+                    Button::new(("cerrar", ix))
+                        .ghost()
+                        .xsmall()
+                        .icon(IconName::X)
+                        .on_click(cx.listener(move |this, _, window, cx| {
+                            cx.stop_propagation();
+                            this.close_doc(ix, window, cx);
+                        }))
+                        .into_any_element()
+                })
+                .on_click(cx.listener(move |this, _, window, cx| this.activate(ix, window, cx)))
+        });
+
+        let body = match self.docs.get(self.active) {
+            Some(doc) => {
+                let weak = cx.entity().downgrade();
+                div()
+                    .id("editor")
+                    .flex_1()
+                    .min_h_0()
+                    .drag_over::<ExternalPaths>(|style, _, _, cx| style.bg(cx.theme().drop_target))
+                    .on_drop(cx.listener(|this, paths: &ExternalPaths, window, cx| {
+                        let paths = paths.paths().to_vec();
+                        this.insert_images(&paths, window, cx);
+                    }))
+                    .child(
+                        Editor::new(&doc.state)
+                            .h(relative(1.))
+                            .appearance(false)
+                            .bordered(false)
+                            .text_size(px(self.settings.font_size))
+                            .on_paste(move |item, window, cx| {
+                                weak.update(cx, |this, cx| this.paste(item, window, cx)).unwrap_or(false)
+                            }),
+                    )
+                    .into_any_element()
+            }
+            None => v_flex()
+                .flex_1()
+                .items_center()
+                .justify_center()
+                .text_color(theme.muted_foreground)
+                .child(t("Elige un archivo de la izquierda."))
+                .into_any_element(),
+        };
+
+        let conflict = self.docs.get(self.active).filter(|d| d.conflict).map(|_| {
+            h_flex()
+                .w_full()
+                .flex_none()
+                .px_3()
+                .py_2()
+                .gap_2()
+                .bg(theme.warning.opacity(0.15))
+                .child(div().flex_1().min_w_0().text_sm().child(t("Otro programa ha cambiado este archivo. ¿Con qué versión te quedas?")))
+                .child(Button::new("la-mia").flex_none().small().outline().label(t("La mía")).on_click(cx.listener(|this, _, _, cx| {
+                    this.save_doc(this.active, true, cx);
+                })))
+                .child(Button::new("la-otra").flex_none().small().outline().label(t("La del disco")).on_click(cx.listener(
+                    |this, _, window, cx| this.reload(this.active, window, cx),
+                )))
+        });
+
+        v_flex()
+            .size_full()
+            .bg(theme.background)
+            .child(toolbar)
+            .child(
+                h_flex()
+                    .id("pestanas")
+                    .h(px(34.))
+                    .flex_none()
+                    .overflow_x_scroll()
+                    .bg(theme.tab_bar)
+                    .border_b_1()
+                    .border_color(theme.border)
+                    .children(tabs),
+            )
+            .children(conflict)
+            .children(self.docs.get(self.active).and_then(|d| d.save_error.clone()).map(|error| {
+                div()
+                    .w_full()
+                    .flex_none()
+                    .px_3()
+                    .py_2()
+                    .text_sm()
+                    .bg(theme.danger.opacity(0.15))
+                    .child(tf("No se está guardando este archivo: {}", &[&error]))
+            }))
+            .child(body)
+            .children(panel)
+    }
+
+    fn render_panel(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
+        let theme = cx.theme().clone();
+        let root = self.project.as_ref().map(|p| p.root.clone()).unwrap_or_default();
+        let tab = |id: &'static str, label: String, panel: Panel, this: &Self| {
+            Button::new(id).ghost().small().label(label).selected(this.panel == panel).on_click(cx.listener(
+                move |this, _, _, cx| {
+                    this.panel = panel;
+                    cx.notify();
+                },
+            ))
+        };
+        let fixable = self.build.issues.iter().filter(|i| i.fix.is_some()).count();
+        let header = h_flex()
+            .h(px(36.))
+            .flex_none()
+            .px_2()
+            .gap_1()
+            .child(tab("problemas", tf("Problemas ({})", &[&self.build.issues.len()]), Panel::Issues, self))
+            .child(tab("registro", t("Registro completo").into(), Panel::Log, self))
+            .child(div().flex_1())
+            .when(self.panel == Panel::Issues && fixable > 1, |this| {
+                this.child(
+                    Button::new("arreglar-todo")
+                        .small()
+                        .outline()
+                        .label(tf("Arreglar todo ({})", &[&fixable]))
+                        .on_click(cx.listener(|this, _, window, cx| this.apply_all_fixes(window, cx))),
+                )
+            })
+            .child(
+                Button::new("cerrar-panel").ghost().small().icon(IconName::X).tooltip(t("Cerrar")).on_click(cx.listener(
+                    |this, _, _, cx| {
+                        this.panel = Panel::Closed;
+                        cx.notify();
+                    },
+                )),
+            );
+
+        let body = if self.panel == Panel::Log {
+            // Lo último es lo que importa, y un registro entero son miles de líneas.
+            let lines: Vec<&str> = self.build.log.lines().collect();
+            let tail = lines[lines.len().saturating_sub(400)..].join("\n");
+            div()
+                .id("texto-registro")
+                .flex_1()
+                .min_h_0()
+                .overflow_y_scrollbar()
+                .child(div().px_3().pb_3().text_xs().font_family(theme.mono_font_family.clone()).child(tail))
+                .into_any_element()
+        } else if self.build.issues.is_empty() {
+            div()
+                .flex_1()
+                .px_3()
+                .text_sm()
+                .text_color(theme.muted_foreground)
+                .child(t("Sin problemas."))
+                .into_any_element()
+        } else {
+            let rows = self.build.issues.iter().take(200).enumerate().map(|(ix, issue)| {
+                let (icon, color) = match issue.severity {
+                    Severity::Error => (IconName::CircleX, theme.danger),
+                    Severity::Warning => (IconName::TriangleAlert, theme.warning),
+                    Severity::Layout => (IconName::Info, theme.muted_foreground),
+                };
+                let place = match (&issue.file, issue.line) {
+                    (Some(file), Some(line)) => {
+                        let name = file.strip_prefix(&root).unwrap_or(file).display().to_string();
+                        Some(tf("{}, línea {}", &[&name, &line]))
+                    }
+                    (None, Some(line)) => Some(tf("línea {}", &[&line])),
+                    (Some(file), None) => Some(file.strip_prefix(&root).unwrap_or(file).display().to_string()),
+                    _ => None,
+                };
+                let target = issue.file.clone().zip(issue.line);
+                let (main, detail) = match &issue.hint {
+                    Some(hint) => (hint.clone(), Some(issue.message.clone())),
+                    None => (issue.message.clone(), None),
+                };
+                h_flex()
+                    .id(("problema", ix))
+                    .items_start()
+                    .px_3()
+                    .py(px(7.))
+                    .gap_2()
+                    .when(target.is_some(), |this| this.cursor_pointer())
+                    .hover(|s| s.bg(theme.accent))
+                    .child(Icon::new(icon).size_4().mt(px(2.)).flex_none().text_color(color))
+                    .child(
+                        v_flex()
+                            .flex_1()
+                            .min_w_0()
+                            .text_sm()
+                            .child(main)
+                            .when_some(detail, |this, detail| {
+                                this.child(div().text_xs().text_color(theme.muted_foreground).child(detail))
+                            }),
+                    )
+                    .when_some(issue.fix.clone(), |this, fix| {
+                        let issue = issue.clone();
+                        this.child(
+                            Button::new(("arreglar", ix)).flex_none().small().primary().label(fix.label()).on_click(
+                                cx.listener(move |this, _, window, cx| {
+                                    cx.stop_propagation();
+                                    this.apply_fix(&issue, window, cx);
+                                }),
+                            ),
+                        )
+                    })
+                    .when_some(place, |this, place| {
+                        this.child(div().flex_none().text_xs().mt(px(2.)).text_color(theme.muted_foreground).child(place))
+                    })
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        if let Some((file, line)) = &target {
+                            this.go_to(file, *line, window, cx);
+                        }
+                    }))
+            });
+            div().id("lista-problemas").flex_1().min_h_0().overflow_y_scrollbar().children(rows).into_any_element()
+        };
+
+        v_flex()
+            .h(px(210.))
+            .flex_none()
+            .border_t_1()
+            .border_color(theme.border)
+            .bg(theme.sidebar)
+            .child(header)
+            .child(body)
+    }
+
+    fn render_preview(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
+        let theme = cx.theme().clone();
+        if self.viewer.read(cx).has_document() {
+            return self.viewer.clone().into_any_element();
+        }
+        let message = v_flex().w(px(340.)).gap_3().items_center().text_center();
+        let muted = |text: String| div().text_sm().text_color(theme.muted_foreground).child(text);
+        let content = if let Some(progress) = self.installing {
+            message
+                .child(div().font_semibold().child(t("Descargando el motor de LaTeX")))
+                .child(
+                    div().w(px(260.)).h(px(6.)).rounded_full().bg(theme.border).child(
+                        div().h_full().rounded_full().bg(theme.primary).w(relative(progress.max(0.02))),
+                    ),
+                )
+                .child(muted(format!("{} %", (progress * 100.0) as u32)))
+        } else if self.engine.is_none() {
+            let message = message.child(div().font_semibold().child(t("Falta el motor de LaTeX")));
+            match install::download_size_mb() {
+                Some(size) if self.settings.engine != EngineChoice::System => message
+                    .child(muted(
+                        t("Tinta usa Tectonic, que es libre y gratuito, para convertir tu texto en PDF. Solo se descarga una vez.").into(),
+                    ))
+                    .child(
+                        Button::new("instalar")
+                            .primary()
+                            .label(tf("Descargar ({} MB)", &[&size]))
+                            .on_click(cx.listener(|this, _, window, cx| this.install_engine(window, cx))),
+                    ),
+                _ => message.child(muted(
+                    t("No encuentro latexmk y pdflatex. Instala TeX Live, o MiKTeX con Perl, y vuelve a abrir Tinta.").into(),
+                )),
+            }
+        } else if self.build.cancel.is_some() {
+            let note = match self.engine {
+                Some(Engine::Tectonic(_)) => t("La primera vez se descargan los paquetes que usa el documento, y puede tardar un poco."),
+                _ => t("Esto solo tarda la primera vez."),
+            };
+            let count = self.build.downloads.load(Ordering::Relaxed);
+            message
+                .child(Spinner::new().color(theme.primary))
+                .child(div().font_semibold().child(t("Preparando el PDF")))
+                .child(muted(note.into()))
+                .when(count > 0, |this| this.child(muted(tf("{} archivos descargados", &[&count]))))
+        } else if self.count(Severity::Error) > 0 {
+            message
+                .child(div().font_semibold().child(t("El PDF no ha salido")))
+                .child(muted(t("Mira la lista de problemas bajo el editor.").into()))
+        } else {
+            message.child(muted(t("Aquí verás el PDF.").into()))
+        };
+        v_flex().size_full().items_center().justify_center().bg(theme.muted).child(content).into_any_element()
+    }
+
+    fn render_status(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
+        let theme = cx.theme().clone();
+        let (errors, warnings) = (self.count(Severity::Error), self.count(Severity::Warning));
+        let plural = |n: usize, one: &'static str, many: &'static str| tf(if n == 1 { one } else { many }, &[&n]);
+        // Para la prueba de traducciones: t("{} error") t("{} errores") t("{} aviso") t("{} avisos")
+        // t("{} palabra") t("{} palabras")
+        let (icon, color, text) = if self.engine.is_none() {
+            (IconName::CircleAlert, theme.warning, t("Falta el motor de LaTeX").to_string())
+        } else if self.build.cancel.is_some() {
+            (IconName::LoaderCircle, theme.primary, match self.build.downloads.load(Ordering::Relaxed) {
+                0 => t("Compilando…").to_string(),
+                n => tf("Compilando… ({} archivos descargados)", &[&n]),
+            })
+        } else {
+            match self.build.last {
+                None => (IconName::Circle, theme.muted_foreground, t("Sin compilar").to_string()),
+                Some((false, _)) => {
+                    (IconName::CircleX, theme.danger, plural(errors.max(1), "{} error", "{} errores"))
+                }
+                Some((true, time)) => {
+                    let seconds = format!("{:.1} s", time.as_secs_f32()).replace('.', if lang() == Lang::Es { "," } else { "." });
+                    let extra = if warnings > 0 { format!(", {}", plural(warnings, "{} aviso", "{} avisos")) } else { String::new() };
+                    (IconName::CircleCheck, theme.success, format!("{}{extra}", tf("Compilado en {}", &[&seconds])))
+                }
+            }
+        };
+        let cursor = self.docs.get(self.active).map(|d| d.state.read(cx).cursor_position());
+        h_flex()
+            .h(px(28.))
+            .flex_none()
+            .px_2()
+            .gap_4()
+            .text_xs()
+            .border_t_1()
+            .border_color(theme.border)
+            .bg(theme.status_bar)
+            .text_color(theme.muted_foreground)
+            .child(
+                h_flex()
+                    .id("estado")
+                    .px_1()
+                    .gap_1()
+                    .rounded(px(4.))
+                    .cursor_pointer()
+                    .hover(|s| s.bg(theme.accent))
+                    .child(Icon::new(icon).size_3p5().text_color(color))
+                    .child(div().text_color(theme.foreground).child(text))
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.panel = if this.panel == Panel::Closed { Panel::Issues } else { Panel::Closed };
+                        cx.notify();
+                    })),
+            )
+            .child(div().flex_1())
+            .child(plural(self.words, "{} palabra", "{} palabras"))
+            .when_some(cursor, |this, c| this.child(tf("Línea {}, columna {}", &[&(c.line + 1), &(c.character + 1)])))
+            .when_some(self.engine.as_ref(), |this, engine| this.child(engine.name()))
+    }
+}
+
+fn apply_language(language: Option<Lang>) {
+    let language = language.unwrap_or_else(system_lang);
+    set_lang(language);
+    gpui_component::set_locale(if language == Lang::Es { "es" } else { "en" });
+}
+
+type Click = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
+
+struct MainMenu {
+    new: Click,
+    open: Click,
+    export: Option<Click>,
+    reveal: Option<Click>,
+    dark: (bool, Click),
+    wrap: (bool, Click),
+    language: Option<Lang>,
+    languages: [(&'static str, Option<Lang>, Click); 3],
+    engine: EngineChoice,
+    engines: [(&'static str, EngineChoice, Click); 3],
+}
+
+impl MainMenu {
+    fn fill(self, menu: PopupMenu, window: &mut Window, cx: &mut Context<PopupMenu>) -> PopupMenu {
+        let item = |label: &'static str, click: Click| {
+            PopupMenuItem::new(label).on_click(move |event, window, cx| click(event, window, cx))
+        };
+        let (engine, engines) = (self.engine, self.engines);
+        let (language, languages) = (self.language, self.languages);
+        let (export_off, reveal_off) = (self.export.is_none(), self.reveal.is_none());
+        let nothing: Click = Rc::new(|_, _, _| {});
+        menu.item(item(t("Documento nuevo"), self.new).icon(IconName::FilePlus))
+            .item(item(t("Abrir una carpeta…"), self.open).icon(IconName::FolderOpen))
+            .item(item(t("Mostrar la carpeta"), self.reveal.unwrap_or_else(|| nothing.clone())).disabled(reveal_off))
+            .separator()
+            .item(item(t("Exportar PDF…"), self.export.unwrap_or(nothing)).icon(IconName::Download).disabled(export_off))
+            .separator()
+            .item(item(t("Tema oscuro"), self.dark.1).checked(self.dark.0))
+            .item(item(t("Ajustar líneas largas"), self.wrap.1).checked(self.wrap.0))
+            // En los dos idiomas, para encontrarlo aunque no se entienda el actual.
+            .submenu("Idioma / Language", window, cx, move |menu, _, _| {
+                languages.iter().fold(menu, |menu, (label, choice, click)| {
+                    let click = click.clone();
+                    menu.item(
+                        PopupMenuItem::new(*label)
+                            .checked(*choice == language)
+                            .on_click(move |event, window, cx| click(event, window, cx)),
+                    )
+                })
+            })
+            .submenu(t("Motor de LaTeX"), window, cx, move |menu, _, _| {
+                engines.iter().fold(menu, |menu, (label, choice, click)| {
+                    let click = click.clone();
+                    menu.item(
+                        PopupMenuItem::new(*label)
+                            .checked(*choice == engine)
+                            .on_click(move |event, window, cx| click(event, window, cx)),
+                    )
+                })
+            })
+    }
+}
+
+fn normalized(text: &str) -> String {
+    text.trim_start_matches('\u{feff}').replace("\r\n", "\n")
+}
+
+fn read_normalized(path: &Path) -> Option<String> {
+    std::fs::read_to_string(path).ok().map(|t| normalized(&t))
+}
+
+fn is_picture(path: &Path) -> bool {
+    matches!(project::kind(path), FileKind::Image | FileKind::Pdf) || project::convertible(path)
+}
+
+fn disk_time(path: &Path) -> Option<SystemTime> {
+    std::fs::metadata(path).ok()?.modified().ok()
+}
+
+impl Render for Workspace {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let title = self.render_title(cx).into_any_element();
+        let body = if self.project.is_none() {
+            self.render_welcome(cx).into_any_element()
+        } else {
+            let sidebar = self.render_sidebar(cx).into_any_element();
+            let editor = self.render_editor(cx).into_any_element();
+            let preview = self.render_preview(cx).into_any_element();
+            v_flex()
+                .flex_1()
+                .min_h_0()
+                .child(
+                    div().flex_1().min_h_0().child(
+                        h_resizable("paneles")
+                            .child(resizable_panel().size(px(220.)).size_range(px(150.)..px(400.)).child(sidebar))
+                            .child(resizable_panel().size_range(px(320.)..Pixels::MAX).child(editor))
+                            .child(resizable_panel().size_range(px(280.)..Pixels::MAX).child(preview)),
+                    ),
+                )
+                .child(self.render_status(cx))
+                .into_any_element()
+        };
+        v_flex()
+            .size_full()
+            .bg(cx.theme().background)
+            .text_color(cx.theme().foreground)
+            .on_action(cx.listener(|this, _: &Compile, window, cx| this.compile(window, cx)))
+            .on_action(cx.listener(|this, _: &Save, window, cx| this.save(window, cx)))
+            .on_action(cx.listener(|this, _: &NewDocument, window, cx| this.new_document(window, cx)))
+            .on_action(cx.listener(|this, _: &OpenFolder, window, cx| this.open_folder(window, cx)))
+            .on_action(cx.listener(|this, _: &ExportPdf, window, cx| this.export(window, cx)))
+            .on_action(cx.listener(|this, _: &CloseTab, window, cx| this.close_doc(this.active, window, cx)))
+            .on_action(cx.listener(|this, _: &NextTab, window, cx| {
+                if !this.docs.is_empty() {
+                    this.activate((this.active + 1) % this.docs.len(), window, cx);
+                }
+            }))
+            .on_action(cx.listener(|this, _: &ShowInPdf, window, cx| this.show_in_pdf(window, cx)))
+            .on_action(cx.listener(|this, _: &Bold, window, cx| this.insert(Snippet::Wrap("\\textbf{", "}"), window, cx)))
+            .on_action(cx.listener(|this, _: &Italic, window, cx| this.insert(Snippet::Wrap("\\textit{", "}"), window, cx)))
+            .on_action(cx.listener(|this, _: &InlineMath, window, cx| this.insert(Snippet::Wrap("$", "$"), window, cx)))
+            .on_action(cx.listener(|this, _: &ZoomIn, _, cx| {
+                this.settings.font_size = (this.settings.font_size + 1.0).min(32.0);
+                this.settings.save();
+                cx.notify();
+            }))
+            .on_action(cx.listener(|this, _: &ZoomOut, _, cx| {
+                this.settings.font_size = (this.settings.font_size - 1.0).max(9.0);
+                this.settings.save();
+                cx.notify();
+            }))
+            .child(title)
+            .child(body)
+    }
+}

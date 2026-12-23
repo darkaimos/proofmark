@@ -1,0 +1,61 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage{iftex}
+\ifpdftex
+  \usepackage[T1]{fontenc}
+  \usepackage{lmodern}
+\else
+  \usepackage{fontspec} % Tectonic, XeLaTeX y LuaLaTeX
+\fi
+\usepackage[spanish,es-noshorthands]{babel}
+\usepackage[margin=2.3cm]{geometry}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{enumitem}
+\usepackage{microtype}
+\usepackage[hidelinks]{hyperref}
+
+\newtheorem{teorema}{Teorema}[section]
+\theoremstyle{definition}
+\newtheorem{definicion}[teorema]{Definición}
+\newtheorem{ejemplo}[teorema]{Ejemplo}
+
+\newcommand{\R}{\mathbb{R}}
+
+\title{Apuntes de la asignatura}
+\author{Tu nombre}
+\date{Curso académico}
+
+\begin{document}
+
+\maketitle
+\tableofcontents
+
+\section{Límites y continuidad}
+
+\begin{definicion}[Continuidad]
+  Una función $f \colon \R \to \R$ es continua en $a$ si
+  \[
+    \lim_{x \to a} f(x) = f(a).
+  \]
+\end{definicion}
+
+\begin{teorema}[Bolzano]
+  \label{teo:bolzano}
+  Si $f$ es continua en $[a,b]$ y $f(a)\,f(b) < 0$, existe $c \in (a,b)$ tal que
+  $f(c) = 0$.
+\end{teorema}
+
+\begin{proof}
+  Escribe aquí la demostración.
+\end{proof}
+
+\begin{ejemplo}
+  Para $f(x) = x^3 - 2$ en $[1,2]$ se tiene
+  \begin{align*}
+    f(1) &= -1 < 0, \\
+    f(2) &= 6 > 0,
+  \end{align*}
+  y por el teorema~\ref{teo:bolzano} hay una raíz en ese intervalo.
+\end{ejemplo}
+
+\end{document}

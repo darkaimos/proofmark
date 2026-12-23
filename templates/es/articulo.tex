@@ -1,0 +1,71 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage{iftex}
+\ifpdftex
+  \usepackage[T1]{fontenc}
+  \usepackage{lmodern}
+\else
+  \usepackage{fontspec} % Tectonic, XeLaTeX y LuaLaTeX
+\fi
+\usepackage[spanish,es-tabla,es-noshorthands]{babel}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{caption}
+\usepackage{microtype}
+\usepackage[hidelinks]{hyperref}
+
+\title{Título del artículo}
+\author{Tu nombre}
+\date{\today}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+Resume en unas líneas de qué trata el trabajo y a qué conclusión llega.
+\end{abstract}
+
+\section{Introducción}
+
+Escribe aquí. Para separar párrafos deja una línea en blanco. Puedes poner
+texto en \textbf{negrita}, en \emph{cursiva} y citar una fuente~\cite{knuth}.
+
+\section{Desarrollo}
+
+Las fórmulas pueden ir dentro del texto, como $E = mc^2$, o en su propia línea:
+\begin{equation}
+  \int_0^\infty e^{-x^2}\,dx = \frac{\sqrt{\pi}}{2}
+  \label{eq:gauss}
+\end{equation}
+
+Después se citan por su nombre, como la ecuación~\eqref{eq:gauss} o la
+tabla~\ref{tab:datos}.
+
+\begin{table}[htbp]
+  \centering
+  \caption{Una tabla sencilla}
+  \label{tab:datos}
+  \begin{tabular}{lrr}
+    \toprule
+    Elemento & Cantidad & Precio \\
+    \midrule
+    Cuaderno & 3        & 2,50   \\
+    Lápiz    & 12       & 0,40   \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\section{Conclusiones}
+
+\begin{itemize}
+  \item Primera conclusión.
+  \item Segunda conclusión.
+\end{itemize}
+
+\bibliographystyle{plain}
+\bibliography{bibliografia}
+
+\end{document}

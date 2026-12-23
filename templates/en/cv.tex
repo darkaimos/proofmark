@@ -1,0 +1,73 @@
+\documentclass[10pt,a4paper]{article}
+
+\usepackage{iftex}
+\ifpdftex
+  \usepackage[T1]{fontenc}
+  \usepackage[scaled=0.95]{helvet}
+  % This font's euro is a drawing that copies as ``C''; take it from another one.
+  \DeclareUnicodeCharacter{20AC}{{\fontfamily{lmss}\selectfont\texteuro}}
+\else % Tectonic, XeLaTeX and LuaLaTeX
+  \usepackage{fontspec}
+  \setsansfont{texgyreheros}[Scale=0.95, Extension=.otf, UprightFont=*-regular,
+    BoldFont=*-bold, ItalicFont=*-italic, BoldItalicFont=*-bolditalic]
+\fi
+\usepackage[english]{babel}
+\renewcommand{\familydefault}{\sfdefault}
+\usepackage[margin=2cm]{geometry}
+\usepackage{xcolor}
+\usepackage{enumitem}
+\usepackage{titlesec}
+\usepackage{microtype}
+\usepackage[hidelinks]{hyperref}
+
+\definecolor{accent}{HTML}{5B3FA8}
+
+\pagestyle{empty}
+\setlength{\parindent}{0pt}
+\setlist[itemize]{leftmargin=1.2em,itemsep=2pt,topsep=3pt}
+\titleformat{\section}{\large\bfseries\color{accent}}{}{0pt}{}[\vspace{-6pt}\rule{\textwidth}{0.4pt}]
+\titlespacing{\section}{0pt}{14pt}{6pt}
+
+% \job{Position}{Dates}{Company, city}
+\newcommand{\job}[3]{\textbf{#1}\hfill{\small\color{black!60}#2}\\{\color{black!70}#3}\par}
+
+\begin{document}
+
+{\Huge\bfseries First Last}\par
+\vspace{4pt}
+{\large\color{accent} Your profession or the job you want}\par
+\vspace{6pt}
+{\small City \quad|\quad 555 0100 \quad|\quad
+\href{mailto:email@example.com}{email@example.com} \quad|\quad
+\href{https://example.com}{example.com}}
+
+\section{Profile}
+
+Two or three sentences: what you do, what you are good at and what you are looking for.
+
+\section{Experience}
+
+\job{Position}{Jan 2025 -- Present}{Company, city}
+\begin{itemize}
+  \item What you did and what came of it, with figures if you have them.
+  \item Another important responsibility.
+\end{itemize}
+
+\vspace{6pt}
+\job{Previous position}{Mar 2023 -- Dec 2024}{Company, city}
+\begin{itemize}
+  \item An achievement you are proud of.
+\end{itemize}
+
+\section{Education}
+
+\job{Degree}{2022 -- 2024}{School, city}
+
+\section{Skills}
+
+\begin{itemize}
+  \item \textbf{Area:} tool, tool, tool.
+  \item \textbf{Languages:} English (native), Spanish (B2).
+\end{itemize}
+
+\end{document}

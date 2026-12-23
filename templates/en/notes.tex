@@ -1,0 +1,61 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage{iftex}
+\ifpdftex
+  \usepackage[T1]{fontenc}
+  \usepackage{lmodern}
+\else
+  \usepackage{fontspec} % Tectonic, XeLaTeX and LuaLaTeX
+\fi
+\usepackage[english]{babel}
+\usepackage[margin=2.3cm]{geometry}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{enumitem}
+\usepackage{microtype}
+\usepackage[hidelinks]{hyperref}
+
+\newtheorem{theorem}{Theorem}[section]
+\theoremstyle{definition}
+\newtheorem{definition}[theorem]{Definition}
+\newtheorem{example}[theorem]{Example}
+
+\newcommand{\R}{\mathbb{R}}
+
+\title{Course notes}
+\author{Your name}
+\date{Academic year}
+
+\begin{document}
+
+\maketitle
+\tableofcontents
+
+\section{Limits and continuity}
+
+\begin{definition}[Continuity]
+  A function $f \colon \R \to \R$ is continuous at $a$ if
+  \[
+    \lim_{x \to a} f(x) = f(a).
+  \]
+\end{definition}
+
+\begin{theorem}[Bolzano]
+  \label{thm:bolzano}
+  If $f$ is continuous on $[a,b]$ and $f(a)\,f(b) < 0$, there is some
+  $c \in (a,b)$ such that $f(c) = 0$.
+\end{theorem}
+
+\begin{proof}
+  Write the proof here.
+\end{proof}
+
+\begin{example}
+  For $f(x) = x^3 - 2$ on $[1,2]$ we have
+  \begin{align*}
+    f(1) &= -1 < 0, \\
+    f(2) &= 6 > 0,
+  \end{align*}
+  so by theorem~\ref{thm:bolzano} there is a root in that interval.
+\end{example}
+
+\end{document}

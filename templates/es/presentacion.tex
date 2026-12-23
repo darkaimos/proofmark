@@ -1,0 +1,60 @@
+\documentclass[aspectratio=169,11pt]{beamer}
+
+\usepackage{iftex}
+\ifpdftex
+  \usepackage[T1]{fontenc}
+  \usepackage{lmodern}
+\else
+  \usepackage{fontspec} % Tectonic, XeLaTeX y LuaLaTeX
+\fi
+\usepackage[spanish,es-noshorthands]{babel}
+\usepackage{booktabs}
+
+\definecolor{acento}{HTML}{5B3FA8}
+\usecolortheme[named=acento]{structure}
+\setbeamertemplate{navigation symbols}{}
+\setbeamertemplate{footline}[frame number]
+\setbeamertemplate{itemize items}[circle]
+\setbeamerfont{title}{size=\huge,series=\bfseries}
+\setbeamerfont{frametitle}{size=\Large,series=\bfseries}
+
+\title{Título de la presentación}
+\subtitle{Una frase que la resuma}
+\author{Tu nombre}
+\date{\today}
+
+\begin{document}
+
+\begin{frame}
+  \titlepage
+\end{frame}
+
+\begin{frame}{De qué vamos a hablar}
+  \begin{itemize}
+    \item Una idea por línea
+    \item Pocas palabras
+    \item El detalle lo cuentas tú
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Dos columnas}
+  \begin{columns}[T]
+    \begin{column}{0.48\textwidth}
+      \textbf{Antes}
+
+      Describe la situación de partida.
+    \end{column}
+    \begin{column}{0.48\textwidth}
+      \textbf{Después}
+
+      Describe el resultado.
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}
+  \centering
+  {\Huge\bfseries ¿Preguntas?}
+\end{frame}
+
+\end{document}

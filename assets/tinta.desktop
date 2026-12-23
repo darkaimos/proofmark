@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Tinta
+Comment=Editor de LaTeX
+Comment[en]=LaTeX editor
+Exec=tinta %f
+Icon=tinta
+StartupWMClass=tinta
+Categories=Office;Education;
+MimeType=text/x-tex;

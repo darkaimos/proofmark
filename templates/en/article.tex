@@ -1,0 +1,71 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage{iftex}
+\ifpdftex
+  \usepackage[T1]{fontenc}
+  \usepackage{lmodern}
+\else
+  \usepackage{fontspec} % Tectonic, XeLaTeX and LuaLaTeX
+\fi
+\usepackage[english]{babel}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{caption}
+\usepackage{microtype}
+\usepackage[hidelinks]{hyperref}
+
+\title{Article title}
+\author{Your name}
+\date{\today}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+Sum up in a few lines what the paper is about and what it concludes.
+\end{abstract}
+
+\section{Introduction}
+
+Write here. Leave a blank line to start a new paragraph. You can make text
+\textbf{bold} or \emph{italic}, and cite a source~\cite{knuth}.
+
+\section{Development}
+
+Formulas can go inside the text, like $E = mc^2$, or on their own line:
+\begin{equation}
+  \int_0^\infty e^{-x^2}\,dx = \frac{\sqrt{\pi}}{2}
+  \label{eq:gauss}
+\end{equation}
+
+You can then refer to them by name, like equation~\eqref{eq:gauss} or
+table~\ref{tab:data}.
+
+\begin{table}[htbp]
+  \centering
+  \caption{A simple table}
+  \label{tab:data}
+  \begin{tabular}{lrr}
+    \toprule
+    Item     & Quantity & Price  \\
+    \midrule
+    Notebook & 3        & 2.50   \\
+    Pencil   & 12       & 0.40   \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\section{Conclusions}
+
+\begin{itemize}
+  \item First conclusion.
+  \item Second conclusion.
+\end{itemize}
+
+\bibliographystyle{plain}
+\bibliography{references}
+
+\end{document}

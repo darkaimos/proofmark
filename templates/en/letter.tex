@@ -1,0 +1,55 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage{iftex}
+\ifpdftex
+  \usepackage[T1]{fontenc}
+  \usepackage{lmodern}
+\else
+  \usepackage{fontspec} % Tectonic, XeLaTeX and LuaLaTeX
+\fi
+\usepackage[english]{babel}
+\usepackage[margin=2.8cm]{geometry}
+\usepackage{parskip}
+\usepackage{microtype}
+
+\pagestyle{empty}
+
+\begin{document}
+
+\begin{flushright}
+  \textbf{Your name}\\
+  Street and number\\
+  City, postcode\\
+  email@example.com
+\end{flushright}
+
+\vspace{1cm}
+
+Recipient's name\\
+Company or organization\\
+Address
+
+\vspace{0.6cm}
+
+\begin{flushright}
+  City, \today
+\end{flushright}
+
+\vspace{0.4cm}
+
+\textbf{Subject:} reason for writing
+
+Dear Sir or Madam,
+
+Explain why you are writing in the first paragraph.
+
+Give the details in the second one, and end with what you expect to happen
+next.
+
+Yours faithfully,
+
+\vspace{1.5cm}
+
+Your name
+
+\end{document}

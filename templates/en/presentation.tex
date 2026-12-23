@@ -1,0 +1,60 @@
+\documentclass[aspectratio=169,11pt]{beamer}
+
+\usepackage{iftex}
+\ifpdftex
+  \usepackage[T1]{fontenc}
+  \usepackage{lmodern}
+\else
+  \usepackage{fontspec} % Tectonic, XeLaTeX and LuaLaTeX
+\fi
+\usepackage[english]{babel}
+\usepackage{booktabs}
+
+\definecolor{accent}{HTML}{5B3FA8}
+\usecolortheme[named=accent]{structure}
+\setbeamertemplate{navigation symbols}{}
+\setbeamertemplate{footline}[frame number]
+\setbeamertemplate{itemize items}[circle]
+\setbeamerfont{title}{size=\huge,series=\bfseries}
+\setbeamerfont{frametitle}{size=\Large,series=\bfseries}
+
+\title{Presentation title}
+\subtitle{One sentence that sums it up}
+\author{Your name}
+\date{\today}
+
+\begin{document}
+
+\begin{frame}
+  \titlepage
+\end{frame}
+
+\begin{frame}{What we will cover}
+  \begin{itemize}
+    \item One idea per line
+    \item Few words
+    \item You tell the details
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Two columns}
+  \begin{columns}[T]
+    \begin{column}{0.48\textwidth}
+      \textbf{Before}
+
+      Describe the starting point.
+    \end{column}
+    \begin{column}{0.48\textwidth}
+      \textbf{After}
+
+      Describe the result.
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}
+  \centering
+  {\Huge\bfseries Questions?}
+\end{frame}
+
+\end{document}

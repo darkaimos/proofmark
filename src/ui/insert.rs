@@ -1,0 +1,213 @@
+//! Lo que insertan los botones de la barra: calcula el texto y dónde queda el cursor.
+
+use std::ops::Range;
+
+use crate::core::i18n::{t, tf};
+
+#[derive(Clone, Debug)]
+pub enum Snippet {
+    /// Rodea la selección. Si ya estaba rodeada, lo quita.
+    Wrap(&'static str, &'static str),
+    /// Va en sus propias líneas. `|` es el cursor y recibe la selección.
+    Block(String),
+    /// Una línea de lista por cada línea seleccionada.
+    List(&'static str),
+}
+
+/// Devuelve qué trozo del texto sustituir, por qué, y la selección resultante.
+pub fn apply(text: &str, selection: Range<usize>, snippet: &Snippet) -> (Range<usize>, String, Range<usize>) {
+    let selected = &text[selection.clone()];
+    match snippet {
+        Snippet::Wrap(open, close) => {
+            if let Some(inner) = selected.strip_prefix(open).and_then(|s| s.strip_suffix(close)) {
+                let end = selection.start + inner.len();
+                return (selection.clone(), inner.to_string(), selection.start..end);
+            }
+            let outer = selection.start.checked_sub(open.len())..Some(selection.end + close.len());
+            if let (Some(start), Some(end)) = (outer.start, outer.end) {
+                if !selected.is_empty()
+                    && text.get(start..selection.start) == Some(*open)
+                    && text.get(selection.end..end) == Some(*close)
+                {
+                    return (start..end, selected.to_string(), start..start + selected.len());
+                }
+            }
+            let start = selection.start + open.len();
+            (selection.clone(), format!("{open}{selected}{close}"), start..start + selected.len())
+        }
+        Snippet::Block(body) => block(text, selection.clone(), body, selected),
+        Snippet::List(environment) => {
+            let items: Vec<String> =
+                selected.lines().map(str::trim).filter(|l| !l.is_empty()).map(|l| format!("\\item {l}")).collect();
+            let items = if items.is_empty() { "\\item ".to_string() } else { items.join("\n  ") };
+            block(text, selection, &format!("\\begin{{{environment}}}\n  {items}|\n\\end{{{environment}}}"), "")
+        }
+    }
+}
+
+fn block(text: &str, selection: Range<usize>, body: &str, selected: &str) -> (Range<usize>, String, Range<usize>) {
+    let line_start = text[..selection.start].rfind('\n').map_or(0, |i| i + 1);
+    let line_end = text[selection.end..].find('\n').map_or(text.len(), |i| selection.end + i);
+    let before = &text[line_start..selection.start];
+    let after = &text[selection.end..line_end];
+    let indent: String = before.chars().take_while(|c| *c == ' ' || *c == '\t').collect();
+
+    let mut out = String::new();
+    if !before.trim().is_empty() {
+        out.push('\n');
+        out.push_str(&indent);
+    }
+    let body = body.replace('\n', &format!("\n{indent}"));
+    let (head, tail) = body.split_once('|').unwrap_or((&body, ""));
+    out.push_str(head);
+    let start = selection.start + out.len();
+    out.push_str(selected);
+    let end = selection.start + out.len();
+    out.push_str(tail);
+    if !after.trim().is_empty() {
+        out.push('\n');
+        out.push_str(&indent);
+    }
+    (selection, out, start..end)
+}
+
+pub fn table(rows: usize, columns: usize) -> String {
+    let spec = format!("l{}", "r".repeat(columns.saturating_sub(1)));
+    let line = |cell: &dyn Fn(usize) -> String| {
+        let cells: Vec<String> = (0..columns).map(cell).collect();
+        format!("    {} \\\\\n", cells.join(" & "))
+    };
+    let mut body = line(&|c| tf("Columna {}", &[&(c + 1)]));
+    body.push_str("    \\midrule\n");
+    for _ in 1..rows.max(2) {
+        body.push_str(&line(&|_| t("dato").to_string()));
+    }
+    format!(
+        "\\begin{{table}}[htbp]\n  \\centering\n  \\caption{{|}}\n  \\label{{tab:}}\n  \\begin{{tabular}}{{{spec}}}\n    \\toprule\n{body}    \\bottomrule\n  \\end{{tabular}}\n\\end{{table}}"
+    )
+}
+
+pub fn figure(path: &str) -> String {
+    let label = path.rsplit('/').next().unwrap_or(path).split('.').next().unwrap_or("");
+    format!(
+        "\\begin{{figure}}[htbp]\n  \\centering\n  \\includegraphics[width=0.8\\textwidth]{{{path}}}\n  \\caption{{|}}\n  \\label{{fig:{label}}}\n\\end{{figure}}"
+    )
+}
+
+/// (se ve, se escribe, nombre)
+pub const SYMBOLS: &[(&str, &str, &str)] = &[
+    ("α", "\\alpha", "alfa"),
+    ("β", "\\beta", "beta"),
+    ("γ", "\\gamma", "gamma"),
+    ("δ", "\\delta", "delta"),
+    ("ε", "\\varepsilon", "épsilon"),
+    ("θ", "\\theta", "zeta"),
+    ("λ", "\\lambda", "lambda"),
+    ("μ", "\\mu", "mu"),
+    ("π", "\\pi", "pi"),
+    ("ρ", "\\rho", "ro"),
+    ("σ", "\\sigma", "sigma"),
+    ("τ", "\\tau", "tau"),
+    ("φ", "\\varphi", "fi"),
+    ("ω", "\\omega", "omega"),
+    ("Δ", "\\Delta", "delta mayúscula"),
+    ("Σ", "\\Sigma", "sigma mayúscula"),
+    ("Ω", "\\Omega", "omega mayúscula"),
+    ("∑", "\\sum_{i=1}^{n}", "sumatorio"),
+    ("∏", "\\prod_{i=1}^{n}", "productorio"),
+    ("∫", "\\int_{a}^{b}", "integral"),
+    ("√", "\\sqrt{x}", "raíz"),
+    ("½", "\\frac{a}{b}", "fracción"),
+    ("∂", "\\partial", "derivada parcial"),
+    ("∇", "\\nabla", "nabla"),
+    ("∞", "\\infty", "infinito"),
+    ("×", "\\times", "por"),
+    ("·", "\\cdot", "punto"),
+    ("±", "\\pm", "más menos"),
+    ("≤", "\\leq", "menor o igual"),
+    ("≥", "\\geq", "mayor o igual"),
+    ("≠", "\\neq", "distinto"),
+    ("≈", "\\approx", "aproximado"),
+    ("∈", "\\in", "pertenece"),
+    ("⊂", "\\subset", "subconjunto"),
+    ("∪", "\\cup", "unión"),
+    ("∩", "\\cap", "intersección"),
+    ("∀", "\\forall", "para todo"),
+    ("∃", "\\exists", "existe"),
+    ("→", "\\to", "flecha"),
+    ("⇒", "\\Rightarrow", "implica"),
+];
+
+/// ¿Está el cursor dentro de una fórmula? Si no, los símbolos necesitan `$…$`.
+pub fn in_math(before: &str) -> bool {
+    const BLOCKS: &[&str] = &["equation", "align", "gather", "multline", "math", "displaymath"];
+    // Una línea en blanco cierra cualquier fórmula en línea.
+    let paragraph = before.rsplit("\n\n").next().unwrap_or(before);
+    let dollars = paragraph.replace("\\\\", "").replace("\\$", "").replace("$$", "").matches('$').count();
+    if dollars % 2 == 1 {
+        return true;
+    }
+    let open = |a: &str, b: &str| paragraph.rfind(a).is_some_and(|i| paragraph.rfind(b).is_none_or(|j| j < i));
+    if open("\\[", "\\]") || open("\\(", "\\)") {
+        return true;
+    }
+    BLOCKS.iter().any(|name| {
+        ["", "*"].iter().any(|star| {
+            let begin = before.rfind(&format!("\\begin{{{name}{star}}}"));
+            let end = before.rfind(&format!("\\end{{{name}{star}}}"));
+            begin.is_some_and(|b| end.is_none_or(|e| e < b))
+        })
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// `<…>` marca la selección, antes y después.
+    fn run(marked: &str, snippet: Snippet) -> String {
+        let start = marked.find('<').unwrap();
+        let end = marked.find('>').unwrap() - 1;
+        let text = marked.replacen(['<', '>'], "", 2);
+        let (range, new, selection) = apply(&text, start..end, &snippet);
+        let mut out = format!("{}{new}{}", &text[..range.start], &text[range.end..]);
+        out.insert(selection.end, '>');
+        out.insert(selection.start, '<');
+        out
+    }
+
+    const BOLD: Snippet = Snippet::Wrap("\\textbf{", "}");
+
+    #[test]
+    fn bold_toggles() {
+        assert_eq!(run("a <b> c", BOLD), "a \\textbf{<b>} c");
+        assert_eq!(run("a \\textbf{<b>} c", BOLD), "a <b> c");
+        assert_eq!(run("a <\\textbf{b}> c", BOLD), "a <b> c");
+        assert_eq!(run("ñ<>", BOLD), "ñ\\textbf{<>}");
+    }
+
+    #[test]
+    fn blocks_get_their_own_lines() {
+        let eq = || Snippet::Block("\\begin{x}\n  |\n\\end{x}".into());
+        assert_eq!(run("  hola <>mundo", eq()), "  hola \n  \\begin{x}\n    <>\n  \\end{x}\n  mundo");
+        assert_eq!(run("<>\n", eq()), "\\begin{x}\n  <>\n\\end{x}\n");
+        assert_eq!(run("<uno\n dos>", Snippet::List("itemize")), "\\begin{itemize}\n  \\item uno\n  \\item dos<>\n\\end{itemize}");
+    }
+
+    #[test]
+    fn detects_formulas() {
+        assert!(in_math("sea $x + "));
+        assert!(!in_math("sea $x$ y cuesta 5\\$ "));
+        assert!(in_math("\\begin{align*}\n a &= "));
+        assert!(!in_math("\\begin{equation}\nx\n\\end{equation}\nluego "));
+        assert!(in_math("\\[ a"));
+        assert!(!in_math("\\[ a \\] y"));
+    }
+
+    #[test]
+    fn table_has_the_requested_shape() {
+        let t = table(3, 4);
+        assert!(t.contains("{lrrr}"));
+        assert_eq!(t.matches("\\\\\n").count(), 3);
+    }
+}

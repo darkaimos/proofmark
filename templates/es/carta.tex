@@ -1,0 +1,55 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage{iftex}
+\ifpdftex
+  \usepackage[T1]{fontenc}
+  \usepackage{lmodern}
+\else
+  \usepackage{fontspec} % Tectonic, XeLaTeX y LuaLaTeX
+\fi
+\usepackage[spanish,es-noshorthands]{babel}
+\usepackage[margin=2.8cm]{geometry}
+\usepackage{parskip}
+\usepackage{microtype}
+
+\pagestyle{empty}
+
+\begin{document}
+
+\begin{flushright}
+  \textbf{Tu nombre}\\
+  Calle y número\\
+  Código postal, ciudad\\
+  correo@ejemplo.com
+\end{flushright}
+
+\vspace{1cm}
+
+Nombre del destinatario\\
+Empresa u organismo\\
+Dirección
+
+\vspace{0.6cm}
+
+\begin{flushright}
+  Ciudad, \today
+\end{flushright}
+
+\vspace{0.4cm}
+
+\textbf{Asunto:} motivo de la carta
+
+Estimado/a señor/a:
+
+Explica en el primer párrafo por qué escribes.
+
+Desarrolla los detalles en el segundo y termina con lo que esperas que ocurra
+a continuación.
+
+Un saludo,
+
+\vspace{1.5cm}
+
+Tu nombre
+
+\end{document}

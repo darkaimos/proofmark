@@ -1,0 +1,69 @@
+//! Preferencias que se recuerdan entre sesiones.
+
+use std::path::{Path, PathBuf};
+
+use serde::{Deserialize, Serialize};
+
+use super::engine::EngineChoice;
+use super::i18n::Lang;
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Settings {
+    /// `None`: el del sistema.
+    pub language: Option<Lang>,
+    pub dark: bool,
+    pub auto_compile: bool,
+    pub engine: EngineChoice,
+    pub font_size: f32,
+    pub soft_wrap: bool,
+    pub recent: Vec<PathBuf>,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self {
+            language: None,
+            dark: true,
+            auto_compile: true,
+            engine: EngineChoice::Auto,
+            font_size: 14.0,
+            soft_wrap: true,
+            recent: Vec::new(),
+        }
+    }
+}
+
+impl Settings {
+    fn file() -> Option<PathBuf> {
+        Some(dirs::config_dir()?.join("Tinta").join("ajustes.json"))
+    }
+
+    pub fn load() -> Self {
+        let mut settings: Self = Self::file()
+            .and_then(|f| std::fs::read(f).ok())
+            .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+            .unwrap_or_default();
+        settings.font_size = settings.font_size.clamp(9.0, 32.0);
+        settings.recent.retain(|p| p.is_dir());
+        settings
+    }
+
+    pub fn save(&self) {
+        let Some(file) = Self::file() else { return };
+        if let Ok(json) = serde_json::to_vec_pretty(self) {
+            let _ = super::project::write_atomic(&file, &json);
+        }
+    }
+
+    pub fn remember(&mut self, folder: &Path) {
+        self.recent.retain(|p| p != folder);
+        self.recent.insert(0, folder.to_path_buf());
+        self.recent.truncate(8);
+    }
+}
+
+/// Carpeta donde se crean los documentos nuevos.
+pub fn documents_dir() -> PathBuf {
+    dirs::document_dir().or_else(dirs::home_dir).unwrap_or_else(|| PathBuf::from(".")).join("Tinta")
+}

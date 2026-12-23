@@ -1,0 +1,58 @@
+\documentclass[12pt,a4paper]{report}
+
+\usepackage{iftex}
+\ifpdftex
+  \usepackage[T1]{fontenc}
+  \usepackage{lmodern}
+\else
+  \usepackage{fontspec} % Tectonic, XeLaTeX y LuaLaTeX
+\fi
+\usepackage[spanish,es-tabla,es-noshorthands]{babel}
+\usepackage[left=3cm,right=2.5cm,top=2.5cm,bottom=2.5cm]{geometry}
+\usepackage{setspace}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{caption}
+\usepackage{xcolor}
+\usepackage{listings}
+\usepackage{microtype}
+\usepackage[hidelinks]{hyperref}
+
+\onehalfspacing
+
+% Aspecto de los bloques de código. «literate» permite acentos dentro del código.
+\lstset{
+  basicstyle=\ttfamily\small,
+  backgroundcolor=\color{black!4},
+  frame=single,
+  rulecolor=\color{black!15},
+  breaklines=true,
+  showstringspaces=false,
+  literate={á}{{\'a}}1 {é}{{\'e}}1 {í}{{\'i}}1 {ó}{{\'o}}1 {ú}{{\'u}}1
+           {ñ}{{\~n}}1 {¿}{{?`}}1 {¡}{{!`}}1
+}
+
+\begin{document}
+
+\begin{titlepage}
+  \centering
+  \vspace*{3cm}
+  {\large Nombre del centro\par}
+  \vspace{4cm}
+  {\Huge\bfseries Título del proyecto\par}
+  \vspace{0.6cm}
+  {\Large Subtítulo o ciclo formativo\par}
+  \vfill
+  {\large Tu nombre\par}
+  \vspace{0.3cm}
+  {\large \today\par}
+\end{titlepage}
+
+\tableofcontents
+
+% Cada capítulo está en su propio archivo.
+\include{capitulos/introduccion}
+\include{capitulos/desarrollo}
+\include{capitulos/conclusiones}
+
+\end{document}

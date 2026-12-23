@@ -1,0 +1,73 @@
+\documentclass[10pt,a4paper]{article}
+
+\usepackage{iftex}
+\ifpdftex
+  \usepackage[T1]{fontenc}
+  \usepackage[scaled=0.95]{helvet}
+  % El euro de esta fuente es un dibujo que al copiar se lee «C»; se toma de otra.
+  \DeclareUnicodeCharacter{20AC}{{\fontfamily{lmss}\selectfont\texteuro}}
+\else % Tectonic, XeLaTeX y LuaLaTeX
+  \usepackage{fontspec}
+  \setsansfont{texgyreheros}[Scale=0.95, Extension=.otf, UprightFont=*-regular,
+    BoldFont=*-bold, ItalicFont=*-italic, BoldItalicFont=*-bolditalic]
+\fi
+\usepackage[spanish,es-noshorthands]{babel}
+\renewcommand{\familydefault}{\sfdefault}
+\usepackage[margin=2cm]{geometry}
+\usepackage{xcolor}
+\usepackage{enumitem}
+\usepackage{titlesec}
+\usepackage{microtype}
+\usepackage[hidelinks]{hyperref}
+
+\definecolor{acento}{HTML}{5B3FA8}
+
+\pagestyle{empty}
+\setlength{\parindent}{0pt}
+\setlist[itemize]{leftmargin=1.2em,itemsep=2pt,topsep=3pt}
+\titleformat{\section}{\large\bfseries\color{acento}}{}{0pt}{}[\vspace{-6pt}\rule{\textwidth}{0.4pt}]
+\titlespacing{\section}{0pt}{14pt}{6pt}
+
+% \puesto{Puesto}{Fechas}{Empresa, ciudad}
+\newcommand{\puesto}[3]{\textbf{#1}\hfill{\small\color{black!60}#2}\\{\color{black!70}#3}\par}
+
+\begin{document}
+
+{\Huge\bfseries Nombre Apellidos}\par
+\vspace{4pt}
+{\large\color{acento} Tu profesión o el puesto que buscas}\par
+\vspace{6pt}
+{\small Ciudad \quad|\quad 600 000 000 \quad|\quad
+\href{mailto:correo@ejemplo.com}{correo@ejemplo.com} \quad|\quad
+\href{https://ejemplo.com}{ejemplo.com}}
+
+\section{Perfil}
+
+Dos o tres frases: a qué te dedicas, qué se te da bien y qué buscas.
+
+\section{Experiencia}
+
+\puesto{Puesto}{Ene 2025 -- Actualidad}{Empresa, ciudad}
+\begin{itemize}
+  \item Qué hiciste y qué resultado tuvo, con cifras si las tienes.
+  \item Otra responsabilidad importante.
+\end{itemize}
+
+\vspace{6pt}
+\puesto{Puesto anterior}{Mar 2023 -- Dic 2024}{Empresa, ciudad}
+\begin{itemize}
+  \item Un logro del que estés contento.
+\end{itemize}
+
+\section{Formación}
+
+\puesto{Nombre del título}{2022 -- 2024}{Centro de estudios, ciudad}
+
+\section{Conocimientos}
+
+\begin{itemize}
+  \item \textbf{Área:} herramienta, herramienta, herramienta.
+  \item \textbf{Idiomas:} español (nativo), inglés (B2).
+\end{itemize}
+
+\end{document}

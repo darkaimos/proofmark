@@ -1,0 +1,174 @@
+//! Índice del documento: capítulos, secciones y subsecciones.
+
+use std::path::{Path, PathBuf};
+use std::sync::LazyLock;
+
+use regex::Regex;
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Heading {
+    pub level: u8,
+    pub title: String,
+    /// Empieza en 0.
+    pub line: u32,
+}
+
+static HEADING: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"\\(part|chapter|section|subsection|subsubsection|frametitle)\*?\s*(?:\[[^\]]*\])?\s*\{").unwrap()
+});
+static FRAME: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\\begin\{frame\}(?:\[[^\]]*\])?\{").unwrap());
+static COMMAND: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\\[A-Za-z]+\*?\s*").unwrap());
+
+/// Quita el comentario de una línea, respetando `\%`.
+pub fn strip_comment(line: &str) -> &str {
+    let bytes = line.as_bytes();
+    let mut i = 0;
+    while i < bytes.len() {
+        match bytes[i] {
+            b'\\' => i += 2,
+            b'%' => return &line[..i],
+            _ => i += 1,
+        }
+    }
+    line
+}
+
+static INCLUDE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\\(?:include|input|subfile)\{([^{}]+)\}").unwrap());
+
+/// Títulos de un documento con los de sus capítulos en el lugar que les toca, y el total de palabras.
+/// `read` da el texto de un archivo; lo que no se puede leer se salta.
+pub fn project(main: &Path, read: &dyn Fn(&Path) -> Option<String>) -> (Vec<(PathBuf, Heading)>, usize) {
+    let (mut found, mut words) = (Vec::new(), 0);
+    collect(main, main.parent().unwrap_or(main), read, 0, &mut found, &mut words);
+    let min = found.iter().map(|(_, h)| h.level).min().unwrap_or(0);
+    for (_, heading) in &mut found {
+        heading.level -= min;
+    }
+    (found, words)
+}
+
+fn collect(
+    file: &Path,
+    root: &Path,
+    read: &dyn Fn(&Path) -> Option<String>,
+    depth: usize,
+    found: &mut Vec<(PathBuf, Heading)>,
+    words: &mut usize,
+) {
+    let Some(text) = read(file) else { return };
+    *words += word_count(&text);
+    let mut own = raw_headings(&text).into_iter().peekable();
+    for (row, line) in text.lines().enumerate() {
+        while let Some(heading) = own.next_if(|h| h.line as usize <= row) {
+            found.push((file.to_path_buf(), heading));
+        }
+        // El límite corta también los archivos que se incluyen a sí mismos.
+        if depth < 4 && found.len() < 2000 {
+            for c in INCLUDE.captures_iter(strip_comment(line)) {
+                let name = c[1].trim();
+                let name = if name.ends_with(".tex") { name.to_string() } else { format!("{name}.tex") };
+                collect(&root.join(name), root, read, depth + 1, found, words);
+            }
+        }
+    }
+}
+
+fn raw_headings(text: &str) -> Vec<Heading> {
+    let mut found = Vec::new();
+    for (row, line) in text.lines().enumerate() {
+        let line = strip_comment(line);
+        let mut add = |level: u8, open: usize| {
+            if let Some(title) = braced(&line[open..]) {
+                let title = COMMAND.replace_all(title, "").replace(['{', '}', '$'], "").trim().to_string();
+                if !title.is_empty() {
+                    found.push(Heading { level, title, line: row as u32 });
+                }
+            }
+        };
+        for c in HEADING.captures_iter(line) {
+            let level = match &c[1] {
+                "part" => 0,
+                "chapter" => 1,
+                "section" => 2,
+                "subsection" | "frametitle" => 3,
+                _ => 4,
+            };
+            add(level, c.get(0).unwrap().end() - 1);
+        }
+        for m in FRAME.find_iter(line) {
+            add(3, m.end() - 1);
+        }
+    }
+    found
+}
+
+/// Contenido de `{…}` teniendo en cuenta llaves anidadas.
+fn braced(text: &str) -> Option<&str> {
+    let mut depth = 0;
+    for (i, c) in text.char_indices() {
+        match c {
+            '{' => depth += 1,
+            '}' => {
+                depth -= 1;
+                if depth == 0 {
+                    return Some(&text[1..i]);
+                }
+            }
+            _ => {}
+        }
+    }
+    None
+}
+
+/// Palabras aproximadas: ignora comentarios, preámbulo y órdenes.
+pub fn word_count(text: &str) -> usize {
+    static SKIP: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r"\\(?:begin|end|label|ref|cite|includegraphics|input|include|usepackage|bibliography|bibliographystyle|url|vspace|hspace)\*?(?:\[[^\]]*\])?(?:\{[^}]*\})?|\\[A-Za-z@]+\*?(?:\[[^\]]*\])?|\$[^$]*\$").unwrap()
+    });
+    let body = text.split_once("\\begin{document}").map_or(text, |(_, body)| body);
+    body.lines()
+        .map(|line| {
+            SKIP.replace_all(strip_comment(line), " ")
+                .split(|c: char| !(c.is_alphanumeric() || c == '-' || c == '\'' || c == '’'))
+                .filter(|w| w.chars().any(char::is_alphabetic))
+                .count()
+        })
+        .sum()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn finds_headings_with_nested_braces() {
+        let text = "\\section{Uno \\textbf{dos}}\n% \\section{no}\n\\subsection*[c]{Tres}\n100\\% \\section{Cuatro}";
+        let h = raw_headings(text);
+        assert_eq!(h.len(), 3);
+        assert_eq!((h[0].level, h[0].title.as_str(), h[0].line), (2, "Uno dos", 0));
+        assert_eq!((h[1].level, h[1].title.as_str(), h[1].line), (3, "Tres", 2));
+        assert_eq!(h[2].title, "Cuatro");
+    }
+
+    #[test]
+    fn follows_the_chapters() {
+        let read = |p: &Path| {
+            Some(match p.to_str()? {
+                "/d/main.tex" => "\\chapter{Cero}\n\\include{cap/uno}\n% \\input{no}\n\\chapter{Dos}\n\\input{main}",
+                "/d/cap/uno.tex" => "\\chapter{Uno}\n\\section{Dentro}",
+                _ => return None,
+            }
+            .to_string())
+        };
+        let (all, _) = project(Path::new("/d/main.tex"), &read);
+        let first: Vec<_> = all.iter().take(4).map(|(_, h)| (h.level, h.title.as_str())).collect();
+        assert_eq!(first, [(0, "Cero"), (0, "Uno"), (1, "Dentro"), (0, "Dos")]);
+        assert_eq!(all[2].0, Path::new("/d/cap/uno.tex"));
+    }
+
+    #[test]
+    fn counts_words_only_in_the_body() {
+        let text = "\\usepackage{x}\nno cuenta\n\\begin{document}\n\\section{Hola mundo}\nTres \\textbf{palabras más} $x+y$ % nada\n\\end{document}";
+        assert_eq!(word_count(text), 5);
+    }
+}

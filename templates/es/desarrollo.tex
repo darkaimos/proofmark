@@ -1,0 +1,30 @@
+% !TeX root = ../main.tex
+\chapter{Desarrollo}
+
+\section{Planificación}
+
+La tabla~\ref{tab:fases} resume las fases del proyecto.
+
+\begin{table}[htbp]
+  \centering
+  \caption{Fases del proyecto}
+  \label{tab:fases}
+  \begin{tabular}{llr}
+    \toprule
+    Fase           & Descripción             & Horas \\
+    \midrule
+    Análisis       & Requisitos y diseño     & 10    \\
+    Implantación   & Instalación y pruebas   & 25    \\
+    Documentación  & Memoria y presentación  & 8     \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\section{Implantación}
+
+Los bloques de código conservan los espacios:
+
+\begin{lstlisting}[language=bash]
+# Actualizar el sistema
+sudo apt update && sudo apt upgrade
+\end{lstlisting}
