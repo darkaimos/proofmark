@@ -2,6 +2,7 @@
 
 mod completion;
 mod insert;
+mod logo;
 mod palette;
 mod past;
 mod references;

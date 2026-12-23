@@ -1,7 +1,5 @@
 //! Pantalla inicial: elegir plantilla, abrir una carpeta o seguir con algo reciente.
 
-use std::sync::Arc;
-
 use gpui::prelude::FluentBuilder as _;
 use gpui::*;
 use gpui_component::button::{Button, ButtonVariants as _};
@@ -16,8 +14,6 @@ use crate::core::i18n::{t, tf};
 use crate::core::settings::documents_dir;
 use crate::core::templates::TEMPLATES;
 
-static LOGO: &[u8] = include_bytes!("../../assets/proofmark-128.png");
-
 fn icon(id: &str) -> IconName {
     match id {
         "articulo" => IconName::FileText,
@@ -31,7 +27,7 @@ fn icon(id: &str) -> IconName {
 }
 
 impl Workspace {
-    pub(super) fn render_welcome(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
+    pub(super) fn render_welcome(&mut self, window: &Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.theme().clone();
         let recents = theme::heading(t("Recientes"), cx).px_2().pb_1();
         let selected = self.template;
@@ -145,7 +141,7 @@ impl Workspace {
                 )
             });
 
-        let logo = Arc::new(Image::from_bytes(ImageFormat::Png, LOGO.to_vec()));
+        let logo = super::logo::view(48., window, cx);
         div()
             .id("bienvenida")
             // Soltar una carpeta o un .tex lo abre.
@@ -159,7 +155,7 @@ impl Workspace {
                     .w(px(612.))
                     .gap_5()
                     .child(
-                        h_flex().gap_4().child(img(logo).size(px(48.)).flex_none()).child(
+                        h_flex().gap_4().child(logo).child(
                             v_flex()
                                 .child(div().text_2xl().font_semibold().child(t("¿Qué vas a escribir?")))
                                 .child(

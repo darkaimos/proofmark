@@ -22,6 +22,7 @@ use gpui_component::notification::Notification;
 use gpui_component::popover::Popover;
 use gpui_component::scroll::ScrollableElement as _;
 use gpui_component::spinner::Spinner;
+use gpui_component::tooltip::Tooltip;
 use gpui_component::{
     ActiveTheme as _, Disableable as _, Icon, Selectable as _, Sizable as _, StyledExt as _, TitleBar, WindowExt as _,
     h_flex, h_resizable, resizable_panel, v_flex, v_resizable,
@@ -30,6 +31,7 @@ use gpui_kit_assets::IconName;
 
 use super::completion::{LANGUAGE, LatexCompletion, Offered, caret_after_accept};
 use super::insert::{self, Snippet};
+use super::logo;
 use super::palette::{self, Palette};
 use super::past::{self, Past};
 use super::viewer::{Viewer, ViewerEvent};
@@ -1538,7 +1540,7 @@ impl Workspace {
         }
     }
 
-    fn render_title(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render_title(&mut self, window: &Window, cx: &mut Context<Self>) -> impl IntoElement {
         let weak = cx.entity().downgrade();
         let name = self.project.as_ref().map(|p| p.root.file_name().unwrap_or_default().to_string_lossy().into_owned());
         let saved = (!self.docs.is_empty()).then(|| {
@@ -1573,6 +1575,17 @@ impl Workspace {
                             .occlude()
                             .flex_none()
                             .gap_1()
+                            .child(
+                                div()
+                                    .id("inicio")
+                                    .mr_1()
+                                    .rounded(cx.theme().radius)
+                                    .cursor_pointer()
+                                    .hover(|s| s.opacity(0.8))
+                                    .child(logo::view(24., window, cx))
+                                    .tooltip(|window, cx| Tooltip::new(t("Volver al inicio")).build(window, cx))
+                                    .on_click(cx.listener(|this, _, window, cx| this.new_document(window, cx))),
+                            )
                             .child(
                                 Button::new("menu").ghost().small().icon(IconName::Menu).tooltip(t("Menú")).dropdown_menu(
                                     move |menu, window, cx| match weak.upgrade() {
@@ -2723,9 +2736,10 @@ fn disk_time(path: &Path) -> Option<SystemTime> {
 
 impl Render for Workspace {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let title = self.render_title(cx).into_any_element();
+        logo::taskbar(window, self.settings.theme());
+        let title = self.render_title(window, cx).into_any_element();
         let body = if self.project.is_none() {
-            self.render_welcome(cx).into_any_element()
+            self.render_welcome(window, cx).into_any_element()
         } else {
             let (files, pdf) = (self.settings.show_files, self.pdf_visible());
             let sidebar = files.then(|| self.render_sidebar(cx).into_any_element());

@@ -4987,7 +4987,7 @@ dependencies = [
 
 [[package]]
 name = "proofmark"
-version = "0.1.0-rc.9"
+version = "0.1.0-rc.10"
 dependencies = [
  "anyhow",
  "dirs",
@@ -5002,6 +5002,7 @@ dependencies = [
  "jiff 0.2.46",
  "libc",
  "lsp-types",
+ "raw-window-handle",
  "regex",
  "serde",
  "serde_json",

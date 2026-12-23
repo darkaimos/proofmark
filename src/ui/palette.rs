@@ -170,7 +170,7 @@ impl Workspace {
             }
         }
         let group = "Proofmark";
-        add(IconName::FilePlus, t("Documento nuevo").into(), "crear plantilla new", group, Some(Box::new(NewDocument)), Rc::new(|this, w, cx| this.new_document(w, cx)));
+        add(IconName::FilePlus, t("Documento nuevo").into(), "crear plantilla inicio volver menu principal home new", group, Some(Box::new(NewDocument)), Rc::new(|this, w, cx| this.new_document(w, cx)));
         add(IconName::FolderOpen, t("Abrir una carpeta…").into(), "proyecto open", group, Some(Box::new(OpenFolder)), Rc::new(|this, w, cx| this.open_folder(w, cx)));
         let here = self.project.as_ref().map(|p| p.root.clone());
         for path in self.settings.recent.iter().filter(|p| Some(*p) != here.as_ref()) {

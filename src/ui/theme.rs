@@ -10,8 +10,9 @@ use gpui_component::{ActiveTheme as _, StyledExt as _, Theme, ThemeMode, ThemeRe
 use crate::core::settings::ThemeChoice;
 
 /// Lo que un tema decide y no es un color.
-#[derive(Clone, Copy, Default)]
+#[derive(Clone, Copy)]
 pub struct Look {
+    pub theme: ThemeChoice,
     /// Cada panel con su borde y un hueco alrededor.
     pub tiles: bool,
     /// Etiquetas en mayúsculas y de ancho fijo, y lo elegido en un bloque de color.
@@ -21,7 +22,7 @@ pub struct Look {
 impl Global for Look {}
 
 pub fn look(cx: &App) -> Look {
-    cx.try_global::<Look>().copied().unwrap_or_default()
+    cx.try_global::<Look>().copied().unwrap_or(Look { theme: ThemeChoice::Dark, tiles: false, blocks: false })
 }
 
 pub fn init(cx: &mut App) {
@@ -39,14 +40,14 @@ pub fn init(cx: &mut App) {
 }
 
 pub fn apply(choice: ThemeChoice, cx: &mut App) {
-    let (name, look) = match choice {
-        ThemeChoice::Dark => ("Proofmark", Look::default()),
-        ThemeChoice::Light => ("Papel", Look::default()),
-        ThemeChoice::Console => ("Consola", Look { tiles: true, blocks: false }),
-        ThemeChoice::Neon => ("Neón", Look { tiles: false, blocks: true }),
+    let name = match choice {
+        ThemeChoice::Dark => "Proofmark",
+        ThemeChoice::Light => "Papel",
+        ThemeChoice::Console => "Consola",
+        ThemeChoice::Neon => "Neón",
     };
     let Some(config) = ThemeRegistry::global(cx).themes().get(name).cloned() else { return };
-    cx.set_global(look);
+    cx.set_global(Look { theme: choice, tiles: choice == ThemeChoice::Console, blocks: choice == ThemeChoice::Neon });
     Theme::global_mut(cx).apply_config(&config);
     Theme::change(if choice == ThemeChoice::Light { ThemeMode::Light } else { ThemeMode::Dark }, None, cx);
 }
