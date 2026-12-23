@@ -464,7 +464,6 @@ No revisar	Do not check
 No se pudo consultar. Revisa la conexión a internet.	The lookup failed. Check your internet connection.
 Nombre del congreso	Conference name
 Nombre del sitio	Site name
-Ortografía	Spelling
 Pegar	Paste
 Proofmark guarda una versión cada pocos minutos mientras trabajas. Irán apareciendo aquí.	Proofmark saves a version every few minutes while you work. They will appear here.
 Página web	Web page
@@ -479,7 +478,6 @@ También puedes pegar una cita BibTeX, o rellenar los datos a mano.	You can also
 Tesis	Thesis
 Universidad	University
 Versiones anteriores	Previous versions
-Versiones anteriores…	Previous versions…
 Volver a donde estabas	Go back to where you were
 Volver al PDF	Back to the PDF
 Y {} líneas más.	And {} more lines.
@@ -499,3 +497,12 @@ sep	Sep
 {} y {} más	{} and {} more
 bibliografia	bibliography
 La portada está incompleta. Añade \title{…} y \author{…} antes de \begin{document}.	The title page is incomplete. Add \title{…} and \author{…} before \begin{document}.
+Idioma de la ortografía	Spelling language
+Mostrar el PDF	Show the PDF
+Mostrar los archivos	Show the files
+Ocultar el PDF	Hide the PDF
+Ocultar los archivos	Hide the files
+Referencia…	Reference…
+Sin revisar	Not checked
+Ver y recuperar versiones anteriores	See and restore previous versions
+Versiones	Versions

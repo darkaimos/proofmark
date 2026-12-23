@@ -1257,6 +1257,11 @@ impl Workspace {
     fn show_in_pdf(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(doc) = self.docs.get(self.active) else { return };
         let (path, line) = (doc.path.clone(), doc.state.read(cx).cursor_position().line + 1);
+        self.past = None;
+        if !self.settings.show_pdf {
+            self.toggle_pdf(cx);
+        }
+        cx.notify();
         if !self.viewer.update(cx, |v, cx| v.reveal(&path, line, cx)) {
             window.push_notification(Notification::info(t("Esta parte todavía no está en el PDF. Compila y prueba otra vez.")), cx);
         }
@@ -1559,6 +1564,21 @@ impl Workspace {
                             },
                         ),
                     )
+                    .when(self.project.is_some(), |this| {
+                        let (icon, tip) = if self.settings.show_files {
+                            (IconName::PanelLeftClose, t("Ocultar los archivos"))
+                        } else {
+                            (IconName::PanelLeftOpen, t("Mostrar los archivos"))
+                        };
+                        this.child(
+                            Button::new("ver-archivos")
+                                .ghost()
+                                .small()
+                                .icon(icon)
+                                .tooltip_with_action(tip, &ToggleFiles, None)
+                                .on_click(cx.listener(|this, _, _, cx| this.toggle_files(cx))),
+                        )
+                    })
                     .child(div().font_semibold().truncate().child(name.unwrap_or_else(|| "Proofmark".into()))),
             )
             .when(self.project.is_some(), |this| {
@@ -1598,6 +1618,20 @@ impl Workspace {
                                 .disabled(!ready)
                                 .tooltip_with_action(t("Compilar"), &Compile, None)
                                 .on_click(cx.listener(|this, _, window, cx| this.compile(window, cx)))
+                        })
+                        .child({
+                            let (icon, tip) = if self.pdf_visible() {
+                                (IconName::PanelRightClose, t("Ocultar el PDF"))
+                            } else {
+                                (IconName::PanelRightOpen, t("Mostrar el PDF"))
+                            };
+                            Button::new("mostrar-pdf")
+                                .ghost()
+                                .small()
+                                .icon(icon)
+                                .disabled(self.engine.is_none())
+                                .tooltip_with_action(tip, &TogglePdf, None)
+                                .on_click(cx.listener(|this, _, _, cx| this.toggle_pdf(cx)))
                         }),
                 )
             })
@@ -1621,22 +1655,6 @@ impl Workspace {
                         cx.reveal_path(&project.root);
                     }
                 })
-            }),
-            past: self.project.is_some().then(|| act(|this, window, cx| this.show_past(window, cx))),
-            spelling: self.settings.spelling,
-            spellings: [
-                (t("El idioma del documento"), SpellChoice::Auto),
-                ("Español", SpellChoice::Es),
-                ("English", SpellChoice::En),
-                (t("No revisar"), SpellChoice::Off),
-            ]
-            .map(|(label, choice)| {
-                let click: Click = Rc::new(Self::menu_action(cx, move |this, _, cx| {
-                    this.settings.spelling = choice;
-                    this.settings.save();
-                    this.refresh_spelling(cx);
-                }));
-                (label, choice, click)
             }),
             dark: (
                 self.settings.dark,
@@ -1783,6 +1801,40 @@ impl Workspace {
             )
         };
 
+        // Lo que se usa menos va con su nombre en un menú.
+        let more = Button::new("insertar")
+            .ghost()
+            .small()
+            .label(t("Insertar"))
+            .dropdown_caret(true)
+            .disabled(!editable)
+            .dropdown_menu(move |menu, _, _| {
+                let item = |label: &'static str, icon: IconName, f: fn(&mut Self, &mut Window, &mut Context<Self>)| {
+                    let weak = weak.clone();
+                    PopupMenuItem::new(label).icon(icon).on_click(move |_, window, cx| {
+                        let _ = weak.update(cx, |this, cx| f(this, window, cx));
+                    })
+                };
+                menu.item(item(t("Referencia…"), IconName::BookPlus, |this, window, cx| this.ask_reference(window, cx)))
+                    .item(item(t("Enlace"), IconName::Link, |this, window, cx| {
+                        this.need_package("hyperref", window, cx);
+                        this.insert(Snippet::Wrap("\\href{https://}{", "}"), window, cx);
+                    }))
+                    .item(item(t("Nota al pie"), IconName::Superscript, |this, window, cx| {
+                        this.insert(Snippet::Wrap("\\footnote{", "}"), window, cx)
+                    }))
+                    .separator()
+                    .item(item(t("Lista numerada"), IconName::ListOrdered, |this, window, cx| {
+                        this.insert(Snippet::List("enumerate"), window, cx)
+                    }))
+                    .item(item(t("Ecuación centrada"), IconName::SquareSigma, |this, window, cx| {
+                        this.insert(Snippet::Block("\\begin{equation}\n  |\n\\end{equation}".into()), window, cx)
+                    }))
+                    .item(item(t("Código"), IconName::Code, |this, window, cx| {
+                        this.insert(Snippet::Wrap("\\texttt{", "}"), window, cx)
+                    }))
+            });
+
         let insert = |snippet: Snippet| {
             cx.listener(move |this, _: &ClickEvent, window, cx| this.insert(snippet.clone(), window, cx))
         };
@@ -1806,12 +1858,8 @@ impl Workspace {
             .child(
                 button(t("cursiva"), IconName::Italic, t("Cursiva (Ctrl+I)")).on_click(insert(Snippet::Wrap("\\textit{", "}"))),
             )
-            .child(button("codigo", IconName::Code, t("Código")).on_click(insert(Snippet::Wrap("\\texttt{", "}"))))
             .child(line())
             .child(button("lista", IconName::List, t("Lista")).on_click(insert(Snippet::List("itemize"))))
-            .child(
-                button("numerada", IconName::ListOrdered, t("Lista numerada")).on_click(insert(Snippet::List("enumerate"))),
-            )
             .child(tables)
             .child(
                 button(t("imagen"), IconName::Image, t("Imagen (también puedes arrastrarla o pegarla)"))
@@ -1822,23 +1870,9 @@ impl Workspace {
                 button("formula", IconName::Radical, t("Fórmula en la línea (Ctrl+M)"))
                     .on_click(insert(Snippet::Wrap("$", "$"))),
             )
-            .child(
-                button("ecuacion", IconName::SquareSigma, t("Ecuación centrada"))
-                    .on_click(insert(Snippet::Block("\\begin{equation}\n  |\n\\end{equation}".into()))),
-            )
             .child(symbols)
             .child(line())
-            .child(button("enlace", IconName::Link, t("Enlace")).on_click(cx.listener(|this, _, window, cx| {
-                this.need_package("hyperref", window, cx);
-                this.insert(Snippet::Wrap("\\href{https://}{", "}"), window, cx);
-            })))
-            .child(
-                button("nota", IconName::Superscript, t("Nota al pie")).on_click(insert(Snippet::Wrap("\\footnote{", "}"))),
-            )
-            .child(
-                button("referencia", IconName::BookPlus, t("Añadir una referencia"))
-                    .on_click(cx.listener(|this, _, window, cx| this.ask_reference(window, cx))),
-            )
+            .child(more)
             .child(div().flex_1())
             .child(
                 button("ver-pdf", IconName::ScanSearch, t("Ver esta línea en el PDF (Ctrl+J)"))
@@ -2341,6 +2375,62 @@ impl Workspace {
         v_flex().size_full().items_center().justify_center().bg(theme.muted).child(content).into_any_element()
     }
 
+    /// El idioma del corrector, a la vista y a un clic.
+    fn spelling_menu(&self, cx: &Context<Self>) -> impl IntoElement + use<> {
+        let weak = cx.entity().downgrade();
+        let current = self.settings.spelling;
+        let label = match self.speller.lang {
+            Some(Lang::Es) => "Español",
+            Some(Lang::En) => "English",
+            None => t("Sin revisar"),
+        };
+        Button::new("ortografia")
+            .ghost()
+            .xsmall()
+            .icon(IconName::SpellCheck)
+            .label(label)
+            .tooltip(t("Idioma de la ortografía"))
+            .dropdown_menu_with_anchor(Anchor::BottomRight, move |menu, _, _| {
+                let choices = [
+                    (t("El idioma del documento"), SpellChoice::Auto),
+                    ("Español", SpellChoice::Es),
+                    ("English", SpellChoice::En),
+                    (t("No revisar"), SpellChoice::Off),
+                ];
+                choices.into_iter().fold(menu, |menu, (label, choice)| {
+                    let weak = weak.clone();
+                    menu.item(PopupMenuItem::new(label).checked(choice == current).on_click(move |_, _, cx| {
+                        let _ = weak.update(cx, |this, cx| {
+                            this.settings.spelling = choice;
+                            this.settings.save();
+                            this.refresh_spelling(cx);
+                            cx.notify();
+                        });
+                    }))
+                })
+            })
+    }
+
+    fn toggle_files(&mut self, cx: &mut Context<Self>) {
+        self.settings.show_files = !self.settings.show_files;
+        self.settings.save();
+        cx.notify();
+    }
+
+    fn toggle_pdf(&mut self, cx: &mut Context<Self>) {
+        // Con las versiones abiertas en su sitio, el botón vuelve a lo que haya detrás.
+        if self.past.take().is_none() {
+            self.settings.show_pdf = !self.settings.show_pdf;
+            self.settings.save();
+        }
+        cx.notify();
+    }
+
+    /// Sin motor hace falta ese lado, que es donde se ofrece descargarlo.
+    fn pdf_visible(&self) -> bool {
+        self.settings.show_pdf || self.past.is_some() || self.engine.is_none()
+    }
+
     fn render_status(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.theme().clone();
         let (errors, warnings) = (self.count(Severity::Error), self.count(Severity::Warning));
@@ -2394,6 +2484,22 @@ impl Workspace {
                     })),
             )
             .child(div().flex_1())
+            .child(
+                Button::new("versiones-anteriores")
+                    .ghost()
+                    .xsmall()
+                    .icon(IconName::RotateCcwClock)
+                    .label(t("Versiones"))
+                    .tooltip(t("Ver y recuperar versiones anteriores"))
+                    .selected(self.past.is_some())
+                    .on_click(cx.listener(|this, _, window, cx| {
+                        if this.past.take().is_none() {
+                            this.show_past(window, cx);
+                        }
+                        cx.notify();
+                    })),
+            )
+            .child(self.spelling_menu(cx))
             .child(plural(self.words, "{} palabra", "{} palabras"))
             .when_some(cursor, |this, c| this.child(tf("Línea {}, columna {}", &[&(c.line + 1), &(c.character + 1)])))
             .when_some(self.engine.as_ref(), |this, engine| this.child(engine.name()))
@@ -2413,9 +2519,6 @@ struct MainMenu {
     open: Click,
     export: Option<Click>,
     reveal: Option<Click>,
-    past: Option<Click>,
-    spelling: SpellChoice,
-    spellings: [(&'static str, SpellChoice, Click); 4],
     dark: (bool, Click),
     wrap: (bool, Click),
     language: Option<Lang>,
@@ -2431,28 +2534,16 @@ impl MainMenu {
         };
         let (engine, engines) = (self.engine, self.engines);
         let (language, languages) = (self.language, self.languages);
-        let (spelling, spellings) = (self.spelling, self.spellings);
-        let (export_off, reveal_off, past_off) = (self.export.is_none(), self.reveal.is_none(), self.past.is_none());
+        let (export_off, reveal_off) = (self.export.is_none(), self.reveal.is_none());
         let nothing: Click = Rc::new(|_, _, _| {});
         menu.item(item(t("Documento nuevo"), self.new).icon(IconName::FilePlus))
             .item(item(t("Abrir una carpeta…"), self.open).icon(IconName::FolderOpen))
             .item(item(t("Mostrar la carpeta"), self.reveal.unwrap_or_else(|| nothing.clone())).disabled(reveal_off))
             .separator()
-            .item(item(t("Versiones anteriores…"), self.past.unwrap_or_else(|| nothing.clone())).icon(IconName::RotateCcwClock).disabled(past_off))
             .item(item(t("Exportar PDF…"), self.export.unwrap_or(nothing)).icon(IconName::Download).disabled(export_off))
             .separator()
             .item(item(t("Tema oscuro"), self.dark.1).checked(self.dark.0))
             .item(item(t("Ajustar líneas largas"), self.wrap.1).checked(self.wrap.0))
-            .submenu(t("Ortografía"), window, cx, move |menu, _, _| {
-                spellings.iter().fold(menu, |menu, (label, choice, click)| {
-                    let click = click.clone();
-                    menu.item(
-                        PopupMenuItem::new(*label)
-                            .checked(*choice == spelling)
-                            .on_click(move |event, window, cx| click(event, window, cx)),
-                    )
-                })
-            })
             // En los dos idiomas, para encontrarlo aunque no se entienda el actual.
             .submenu("Idioma / Language", window, cx, move |menu, _, _| {
                 languages.iter().fold(menu, |menu, (label, choice, click)| {
@@ -2519,18 +2610,30 @@ impl Render for Workspace {
         let body = if self.project.is_none() {
             self.render_welcome(cx).into_any_element()
         } else {
-            let sidebar = self.render_sidebar(cx).into_any_element();
+            let (files, pdf) = (self.settings.show_files, self.pdf_visible());
+            let sidebar = files.then(|| self.render_sidebar(cx).into_any_element());
             let editor = self.render_editor(cx).into_any_element();
-            let preview = self.render_preview(cx).into_any_element();
+            let preview = pdf.then(|| self.render_preview(cx).into_any_element());
+            // Un nombre para cada combinación: los tamaños se recuerdan por posición.
+            let id = match (files, pdf) {
+                (true, true) => "paneles",
+                (true, false) => "paneles-sin-pdf",
+                (false, true) => "paneles-sin-archivos",
+                (false, false) => "paneles-solo-texto",
+            };
             v_flex()
                 .flex_1()
                 .min_h_0()
                 .child(
                     div().flex_1().min_h_0().child(
-                        h_resizable("paneles")
-                            .child(resizable_panel().size(px(220.)).size_range(px(150.)..px(400.)).child(sidebar))
+                        h_resizable(id)
+                            .when_some(sidebar, |this, sidebar| {
+                                this.child(resizable_panel().size(px(220.)).size_range(px(150.)..px(400.)).child(sidebar))
+                            })
                             .child(resizable_panel().size_range(px(320.)..Pixels::MAX).child(editor))
-                            .child(resizable_panel().size_range(px(280.)..Pixels::MAX).child(preview)),
+                            .when_some(preview, |this, preview| {
+                                this.child(resizable_panel().size_range(px(280.)..Pixels::MAX).child(preview))
+                            }),
                     ),
                 )
                 .child(self.render_status(cx))
@@ -2551,6 +2654,8 @@ impl Render for Workspace {
                     this.activate((this.active + 1) % this.docs.len(), window, cx);
                 }
             }))
+            .on_action(cx.listener(|this, _: &ToggleFiles, _, cx| this.toggle_files(cx)))
+            .on_action(cx.listener(|this, _: &TogglePdf, _, cx| this.toggle_pdf(cx)))
             .on_action(cx.listener(|this, _: &ShowInPdf, window, cx| this.show_in_pdf(window, cx)))
             .on_action(cx.listener(|this, _: &Bold, window, cx| this.insert(Snippet::Wrap("\\textbf{", "}"), window, cx)))
             .on_action(cx.listener(|this, _: &Italic, window, cx| this.insert(Snippet::Wrap("\\textit{", "}"), window, cx)))

@@ -22,7 +22,7 @@ pub fn symbol_names() -> impl Iterator<Item = &'static str> {
 actions!(
     proofmark,
     [
-        Compile, Save, NewDocument, OpenFolder, ExportPdf, CloseTab, NextTab, ShowInPdf, Bold, Italic, InlineMath,
+        Compile, Save, NewDocument, OpenFolder, ExportPdf, CloseTab, NextTab, ShowInPdf, ToggleFiles, TogglePdf, Bold, Italic, InlineMath,
         ZoomIn, ZoomOut, Quit
     ]
 );
@@ -111,6 +111,10 @@ fn bind_keys(cx: &mut App) {
         KeyBinding::new(main!("w"), CloseTab, None),
         KeyBinding::new("ctrl-tab", NextTab, None),
         KeyBinding::new(main!("j"), ShowInPdf, None),
+        KeyBinding::new(main!("shift-a"), ToggleFiles, None),
+        KeyBinding::new(main!("shift-a"), ToggleFiles, input),
+        KeyBinding::new(main!("shift-p"), TogglePdf, None),
+        KeyBinding::new(main!("shift-p"), TogglePdf, input),
         KeyBinding::new(main!("b"), Bold, input),
         KeyBinding::new(main!("i"), Italic, input),
         KeyBinding::new(main!("m"), InlineMath, input),

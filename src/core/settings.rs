@@ -19,6 +19,8 @@ pub struct Settings {
     pub font_size: f32,
     pub soft_wrap: bool,
     pub spelling: SpellChoice,
+    pub show_files: bool,
+    pub show_pdf: bool,
     pub recent: Vec<PathBuf>,
 }
 
@@ -32,6 +34,8 @@ impl Default for Settings {
             font_size: 14.0,
             soft_wrap: true,
             spelling: SpellChoice::Auto,
+            show_files: true,
+            show_pdf: true,
             recent: Vec::new(),
         }
     }

@@ -24,6 +24,7 @@ Built in Rust with [GPUI](https://crates.io/crates/gpui).
 - **PDF links**: the table of contents, citations and web addresses are clickable, with a button to go back.
 - **Multi-file projects** in ordinary folders that any other editor can open.
 - **English and Spanish**, in Menu → Idioma / Language. It follows your system by default.
+- **Room to write**: hide the files (`Ctrl+Shift+A`) or the PDF (`Ctrl+Shift+P`).
 - Light and dark themes.
 
 You don't need to install LaTeX: the first time, Proofmark offers to download
