@@ -119,7 +119,6 @@ Motor de LaTeX	LaTeX engine
 Igual que el sistema	Same as the system
 Página anterior	Previous page
 Página siguiente	Next page
-{} de {}	{} of {}
 Alejar	Zoom out
 Acercar	Zoom in
 Ajustar al ancho	Fit to width
@@ -433,3 +432,70 @@ Falta una medida o no tiene unidad. Por ejemplo: 2cm, 12pt o 0.5\textwidth.	A le
 La bibliografía sale vacía: no se ha citado nada con \cite o no se encuentra el archivo .bib.	The bibliography is empty: nothing was cited with \cite, or the .bib file was not found.
 Una figura o tabla no puede ir dentro de otro recuadro. Sácala fuera.	A figure or table cannot go inside another box. Move it out.
 El guion bajo solo se usa en fórmulas. Para escribirlo tal cual usa \_.	The underscore is only for formulas. To print it, use \_.
+Ana Pérez; Luis Gil	Jane Smith; John Lee
+Autores, separados por punto y coma	Authors, separated by semicolons
+Ayer, {}	Yesterday, {}
+Añadir al diccionario	Add to dictionary
+Añadir una referencia	Add a reference
+Añadir y citar	Add and cite
+Año	Year
+Buscando…	Searching…
+Buscar	Look up
+Buscar por DOI, ISBN o arXiv	Look up by DOI, ISBN or arXiv
+Cambios desde entonces	Changes since then
+Congreso	Conference
+Copiar	Copy
+Copiar todo	Copy all
+Cortar	Cut
+Dirección web (opcional)	Web address (optional)
+Editorial	Publisher
+El idioma del documento	The document's language
+Es igual que lo que tienes ahora.	It is the same as what you have now.
+Escribe al menos el título.	Enter at least the title.
+Hay que pasar a UTF-8 el archivo de la bibliografía. Ábrelo primero.	The bibliography file must be converted to UTF-8. Open it first.
+Hoy, {}	Today, {}
+Ir a la página {}	Go to page {}
+La primera que se guardó	The first one saved
+La respuesta no se entiende. Escribe los datos a mano.	The answer could not be read. Enter the details by hand.
+Libro	Book
+No existe ninguna referencia con ese código.	There is no reference with that code.
+No reconozco ese código. Pega un DOI, un ISBN, un enlace de arXiv o una cita BibTeX.	That code was not recognised. Paste a DOI, an ISBN, an arXiv link or a BibTeX citation.
+No revisar	Do not check
+No se pudo consultar. Revisa la conexión a internet.	The lookup failed. Check your internet connection.
+Nombre del congreso	Conference name
+Nombre del sitio	Site name
+Ortografía	Spelling
+Pegar	Paste
+Proofmark guarda una versión cada pocos minutos mientras trabajas. Irán apareciendo aquí.	Proofmark saves a version every few minutes while you work. They will appear here.
+Página web	Web page
+Recuperado. Lo que había antes sigue en la lista de versiones.	Restored. What you had before is still in the list of versions.
+Recuperar esta versión	Restore this version
+Recuperar este archivo	Restore this file
+Recuperar todo	Restore everything
+Revista	Journal
+Seleccionar todo	Select all
+Sin sugerencias	No suggestions
+También puedes pegar una cita BibTeX, o rellenar los datos a mano.	You can also paste a BibTeX citation, or fill in the details by hand.
+Tesis	Thesis
+Universidad	University
+Versiones anteriores	Previous versions
+Versiones anteriores…	Previous versions…
+Volver a donde estabas	Go back to where you were
+Volver al PDF	Back to the PDF
+Y {} líneas más.	And {} more lines.
+abr	Apr
+ago	Aug
+de {}	of {}
+dic	Dec
+ene	Jan
+feb	Feb
+jul	Jul
+jun	Jun
+mar	Mar
+may	May
+nov	Nov
+oct	Oct
+sep	Sep
+{} y {} más	{} and {} more
+bibliografia	bibliography
+La portada está incompleta. Añade \title{…} y \author{…} antes de \begin{document}.	The title page is incomplete. Add \title{…} and \author{…} before \begin{document}.

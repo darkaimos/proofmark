@@ -12,8 +12,12 @@ use std::time::{Duration, SystemTime};
 use gpui::prelude::FluentBuilder as _;
 use gpui::*;
 use gpui_component::button::{Button, ButtonVariants as _};
-use gpui_component::input::{Editor, EditorState, Input, InputEvent, InputState, Position};
+use gpui_component::input::{
+    Copy, CorrectSpelling, Cut, Editor, EditorState, Input, InputEvent, InputState, LearnSpelling, Paste, Position, SelectAll,
+    SpellChecker, TextDecoration, TextDecorationCollection,
+};
 use gpui_component::menu::{ContextMenuExt as _, DropdownMenu as _, PopupMenu, PopupMenuItem};
+use gpui_component::native_menu::NativeMenu;
 use gpui_component::notification::Notification;
 use gpui_component::popover::Popover;
 use gpui_component::scroll::ScrollableElement as _;
@@ -26,6 +30,7 @@ use gpui_kit_assets::IconName;
 
 use super::completion::{LANGUAGE, LatexCompletion, Offered, caret_after_accept};
 use super::insert::{self, Snippet};
+use super::past::{self, Past};
 use super::viewer::{Viewer, ViewerEvent};
 use super::*;
 use crate::core::complete::Index;
@@ -37,17 +42,19 @@ use crate::core::outline::{self, Heading};
 use crate::core::pdf::Document;
 use crate::core::project::{self, Entry, FileKind};
 use crate::core::settings::{Settings, documents_dir};
+use crate::core::spell::{self, SpellChoice, Speller};
 use crate::core::templates::TEMPLATES;
 use crate::core::{install, synctex::SyncTex};
 
 const AUTOSAVE: Duration = Duration::from_millis(500);
+const SPELL: Duration = Duration::from_millis(450);
 const AUTOCOMPILE: Duration = Duration::from_millis(900);
 /// Cada cuánto se mira si otro programa ha tocado el proyecto.
 const WATCH: Duration = Duration::from_millis(1500);
 
-struct Doc {
-    path: PathBuf,
-    state: Entity<EditorState>,
+pub(super) struct Doc {
+    pub(super) path: PathBuf,
+    pub(super) state: Entity<EditorState>,
     dirty: bool,
     /// Alguien más ha cambiado el archivo mientras había cambios sin guardar.
     conflict: bool,
@@ -59,13 +66,39 @@ struct Doc {
     crlf: bool,
     /// Coincidencia en la que está la búsqueda, mientras está abierta.
     found: Option<Range<usize>>,
+    /// El subrayado de las faltas de ortografía.
+    misspelled: TextDecorationCollection,
     _subscriptions: [Subscription; 2],
+}
+
+/// El corrector tal como lo pide el editor.
+struct Checker {
+    speller: Rc<Speller>,
+    workspace: WeakEntity<Workspace>,
+}
+
+impl SpellChecker for Checker {
+    fn misspelled_words(&self, text: &str, _: &App) -> Vec<Range<usize>> {
+        self.speller.wrong(text)
+    }
+
+    fn guesses(&self, word: &str, _: &App) -> Vec<SharedString> {
+        self.speller.guesses(word).into_iter().map(Into::into).collect()
+    }
+
+    fn learn(&self, word: &str, cx: &mut App) {
+        self.speller.learn(word);
+        let workspace = self.workspace.clone();
+        cx.defer(move |cx| {
+            let _ = workspace.update(cx, |this, cx| this.set_checker(cx));
+        });
+    }
 }
 
 type Stamps = HashMap<PathBuf, Option<SystemTime>>;
 
-struct Project {
-    root: PathBuf,
+pub(super) struct Project {
+    pub(super) root: PathBuf,
     entries: Vec<Entry>,
     collapsed: HashSet<PathBuf>,
 }
@@ -94,11 +127,11 @@ enum Panel {
 pub struct Workspace {
     pub(super) settings: Settings,
     engine: Option<Engine>,
-    project: Option<Project>,
+    pub(super) project: Option<Project>,
     /// El documento que se compila. Buscarlo lee archivos, así que se recuerda.
     main: Option<PathBuf>,
-    docs: Vec<Doc>,
-    active: usize,
+    pub(super) docs: Vec<Doc>,
+    pub(super) active: usize,
     index: Rc<RefCell<Index>>,
     offered: Offered,
     build: Build,
@@ -112,10 +145,16 @@ pub struct Workspace {
     pub(super) create_error: Option<SharedString>,
     table_size: (usize, usize),
     save_task: Option<Task<()>>,
+    spell_task: Option<Task<()>>,
     files_scroll: UniformListScrollHandle,
     outline_scroll: UniformListScrollHandle,
     /// Fechas de los archivos del proyecto que no están abiertos, para notar cambios de otros programas.
     stamps: Stamps,
+    /// Las versiones anteriores, mientras se miran.
+    pub(super) past: Option<Past>,
+    speller: Rc<Speller>,
+    /// Sección del esquema en la que está el cursor.
+    current_heading: Option<usize>,
     /// Hay cambios posteriores al comienzo de la última compilación.
     edited_since: bool,
     _subscriptions: Vec<Subscription>,
@@ -126,7 +165,7 @@ impl Workspace {
         let settings = Settings::load();
         apply_language(settings.language);
         theme::apply(settings.dark, cx);
-        let viewer = cx.new(Viewer::new);
+        let viewer = cx.new(|cx| Viewer::new(window, cx));
         let name_input = cx.new(|cx| InputState::new(window, cx).placeholder(t("Mi documento")));
         let subscriptions = vec![
             cx.subscribe_in(&viewer, window, |this, _, event: &ViewerEvent, window, cx| match event {
@@ -185,9 +224,13 @@ impl Workspace {
             create_error: None,
             table_size: (0, 0),
             save_task: None,
+            spell_task: None,
             files_scroll: UniformListScrollHandle::new(),
             outline_scroll: UniformListScrollHandle::new(),
             stamps: Stamps::new(),
+            past: None,
+            speller: Rc::default(),
+            current_heading: None,
             edited_since: false,
             _subscriptions: subscriptions,
         };
@@ -233,6 +276,7 @@ impl Workspace {
             self.open_file(&first, window, cx);
             self.compile(window, cx);
         }
+        self.remember_version(0, cx);
         cx.notify();
     }
 
@@ -247,6 +291,7 @@ impl Workspace {
         // Una compilación en marcha conserva su señal hasta que acaba.
         self.build = Build { cancel: self.build.cancel.take(), ..Build::default() };
         self.panel = Panel::Closed;
+        self.past = None;
         self.outline.clear();
         self.stamps.clear();
         self.words = 0;
@@ -282,7 +327,8 @@ impl Workspace {
             files: false,
             directories: true,
             multiple: false,
-            prompt: Some(t("Abrir").into()),
+            // En Windows, el diálogo ya trae sus botones en el idioma del sistema.
+            prompt: (!cfg!(windows)).then(|| t("Abrir").into()),
         });
         cx.spawn_in(window, async move |this, cx| {
             let answer = answer.await;
@@ -340,7 +386,8 @@ impl Workspace {
         stamps.retain(|path, _| !self.docs.iter().any(|d| d.path == *path));
         let matters = |path: &PathBuf| project::kind(path) != FileKind::Other;
         let others_changed = !first
-            && stamps.iter().any(|(path, time)| matters(path) && self.stamps.get(path).is_some_and(|old| old != time));
+            && (stamps.iter().any(|(path, time)| matters(path) && self.stamps.get(path).is_some_and(|old| old != time))
+                || self.stamps.keys().any(|path| matters(path) && !stamps.contains_key(path) && !path.exists()));
         let list_changed = self.project.as_ref().is_some_and(|p| p.entries != entries);
         self.stamps = stamps;
         if docs_changed {
@@ -355,7 +402,7 @@ impl Workspace {
         }
     }
 
-    fn rescan(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn rescan(&mut self, cx: &mut Context<Self>) {
         if let Some(project) = &mut self.project {
             project.entries = project::scan(&project.root);
             *self.index.borrow_mut() = Index::build(&project.root, &project.entries);
@@ -431,6 +478,7 @@ impl Workspace {
                 });
             }
         });
+        let misspelled = state.update(cx, |state, cx| state.create_decorations_collection(Vec::new(), cx));
         self.docs.push(Doc {
             path: path.to_path_buf(),
             state,
@@ -441,9 +489,11 @@ impl Workspace {
             saved,
             crlf,
             found: None,
+            misspelled,
             _subscriptions: [changes, found],
         });
         self.show_diagnostics(cx);
+        self.set_checker(cx);
         self.activate(self.docs.len() - 1, window, cx);
     }
 
@@ -529,6 +579,18 @@ impl Workspace {
         if let Some(caret) = caret {
             state.update(cx, |state, cx| state.set_selected_range(caret..caret, cx));
         }
+        let (path, tex) = (doc.path.clone(), project::kind(&doc.path) == FileKind::Tex);
+        self.spell_task = tex.then(|| {
+            cx.spawn(async move |this, cx| {
+                // Con una pausa, para no subrayar palabras a medio escribir.
+                cx.background_executor().timer(SPELL).await;
+                let _ = this.update(cx, |this, cx| {
+                    if let Some(doc) = this.docs.iter().find(|d| d.path == path) {
+                        this.underline(doc, cx);
+                    }
+                });
+            })
+        });
         self.save_task = Some(cx.spawn_in(window, async move |this, cx| {
             cx.background_executor().timer(AUTOSAVE).await;
             let auto = this.update_in(cx, |this, _, cx| {
@@ -578,7 +640,7 @@ impl Workspace {
         cx.notify();
     }
 
-    fn save_all(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn save_all(&mut self, cx: &mut Context<Self>) {
         for ix in 0..self.docs.len() {
             self.save_doc(ix, false, cx);
         }
@@ -620,7 +682,7 @@ impl Workspace {
     }
 
     /// Al volver a la ventana se recogen los cambios hechos por otros programas.
-    fn check_disk(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn check_disk(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         for ix in 0..self.docs.len() {
             let doc = &self.docs[ix];
             let now = disk_time(&doc.path);
@@ -671,7 +733,7 @@ impl Workspace {
     }
 
     /// En el documento principal, el esquema y las palabras son los de todo el proyecto.
-    fn refresh_outline(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn refresh_outline(&mut self, cx: &mut Context<Self>) {
         let (outline, words) = match self.docs.get(self.active) {
             Some(doc) => {
                 let read = |path: &Path| match self.docs.iter().find(|d| d.path == path) {
@@ -684,7 +746,59 @@ impl Workspace {
         };
         self.outline = outline;
         self.words = words;
+        self.refresh_spelling(cx);
         cx.notify();
+    }
+
+    pub(super) fn text_of(&self, path: &Path, cx: &App) -> Option<String> {
+        match self.docs.iter().find(|d| d.path == path) {
+            Some(open) => Some(open.state.read(cx).value().to_string()),
+            None => read_normalized(path),
+        }
+    }
+
+    /// El idioma del corrector sigue al del documento; el diccionario se carga en otro hilo.
+    fn refresh_spelling(&mut self, cx: &mut Context<Self>) {
+        let wanted = match self.settings.spelling {
+            SpellChoice::Off => None,
+            SpellChoice::Es => Some(Lang::Es),
+            SpellChoice::En => Some(Lang::En),
+            SpellChoice::Auto => {
+                let main = self.main.clone().and_then(|main| self.text_of(&main, cx));
+                Some(main.and_then(|text| spell::document_lang(&text)).unwrap_or_else(lang))
+            }
+        };
+        if wanted == self.speller.lang {
+            return;
+        }
+        self.speller = Rc::new(Speller::new(wanted));
+        self.set_checker(cx);
+        let Some(language) = wanted else { return };
+        let work = cx.background_executor().spawn(async move { spell::load(language) });
+        cx.spawn(async move |this, cx| {
+            work.await;
+            let _ = this.update(cx, |this, cx| this.set_checker(cx));
+        })
+        .detach();
+    }
+
+    /// El editor de código no subraya por su cuenta lo que dice el corrector.
+    fn underline(&self, doc: &Doc, cx: &mut Context<Self>) {
+        let wrong = self.speller.wrong(&doc.state.read(cx).value());
+        let line = UnderlineStyle { thickness: px(1.), color: Some(cx.theme().info), wavy: true };
+        let style = HighlightStyle { underline: Some(line), ..Default::default() };
+        doc.misspelled.set(wrong.into_iter().map(|range| TextDecoration::new(range, style)).collect(), cx);
+    }
+
+    fn set_checker(&self, cx: &mut Context<Self>) {
+        let on = self.speller.lang.is_some();
+        for doc in self.docs.iter().filter(|d| project::kind(&d.path) == FileKind::Tex) {
+            let checker = Checker { speller: self.speller.clone(), workspace: cx.entity().downgrade() };
+            doc.state.update(cx, |state, cx| {
+                state.set_spell_checker(on.then(|| Rc::new(checker) as Rc<dyn SpellChecker>), cx);
+            });
+            self.underline(doc, cx);
+        }
     }
 
     fn ask_name(
@@ -860,7 +974,7 @@ impl Workspace {
         });
     }
 
-    fn error(&mut self, text: impl Into<SharedString>, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn error(&mut self, text: impl Into<SharedString>, window: &mut Window, cx: &mut Context<Self>) {
         let text = text.into();
         // `push_notification` toca la raíz de la ventana, que ahora puede estar en uso.
         window.defer(cx, move |window, cx| window.push_notification(Notification::error(text), cx));
@@ -868,7 +982,7 @@ impl Workspace {
 
     // -------------------------------------------------------------- Compilación
 
-    fn main_file(&self) -> Option<PathBuf> {
+    pub(super) fn main_file(&self) -> Option<PathBuf> {
         self.main.clone().filter(|m| m.is_file())
     }
 
@@ -895,7 +1009,7 @@ impl Workspace {
         }
     }
 
-    fn compile(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn compile(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.save_all(cx);
         self.main = self.find_main();
         let Some(engine) = self.engine.clone() else { return };
@@ -1000,6 +1114,7 @@ impl Workspace {
         self.settings.language = language;
         self.settings.save();
         apply_language(language);
+        self.refresh_spelling(cx);
         self.name_input.update(cx, |input, cx| input.set_placeholder(t("Mi documento"), window, cx));
         // Las explicaciones de los problemas se escriben al compilar.
         self.compile(window, cx);
@@ -1055,6 +1170,7 @@ impl Workspace {
             self.panel = Panel::Closed;
         }
         self.show_diagnostics(cx);
+        self.remember_version(past::EVERY, cx);
         cx.notify();
     }
 
@@ -1258,28 +1374,49 @@ impl Workspace {
     }
 
     /// Los botones no deben provocar un error por un paquete que falta.
-    fn need_package(&mut self, name: &str, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn need_package(&mut self, name: &str, window: &mut Window, cx: &mut Context<Self>) {
         let Some(main) = self.main_file() else { return };
-        if let Some(doc) = self.docs.iter().find(|d| d.path == main) {
+        let line = |text: &str| project::package_insertion(text, name).into_iter().collect();
+        if let Err(error) = self.insert_at(&main, line, window, cx) {
+            self.error(tf("No se pudo añadir el paquete {}: {}", &[&name, &error]), window, cx);
+        }
+    }
+
+    /// Añade textos a un archivo, esté abierto o no, sin mover el cursor. `places` van de abajo arriba.
+    pub(super) fn insert_at(
+        &mut self,
+        file: &Path,
+        places: impl Fn(&str) -> Vec<(usize, String)>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Result<(), String> {
+        if let Some(doc) = self.docs.iter().find(|d| d.path == file) {
             doc.state.update(cx, |state, cx| {
-                let text = state.value();
-                if let Some((at, line)) = project::package_insertion(&text, name) {
+                for (at, new) in places(&state.value()) {
                     let selection = state.selected_range();
-                    let shift = |i: usize| if i >= at { i + line.len() } else { i };
+                    let shift = |i: usize| if i >= at { i + new.len() } else { i };
                     let selection = shift(selection.start)..shift(selection.end);
                     state.set_selected_range(at..at, cx);
-                    state.insert(line, window, cx);
+                    state.insert(new, window, cx);
                     state.set_selected_range(selection, cx);
                 }
             });
-        } else if let Ok(mut text) = std::fs::read_to_string(&main) {
-            if let Some((at, line)) = project::package_insertion(&text, name) {
-                text.insert_str(at, &line);
-                if let Err(error) = project::write_atomic(&main, text.as_bytes()) {
-                    self.error(tf("No se pudo añadir el paquete {}: {}", &[&name, &error]), window, cx);
-                }
-            }
+            return Ok(());
         }
+        let old = match std::fs::read_to_string(file) {
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => String::new(),
+            other => other.map_err(|e| e.to_string())?,
+        };
+        let mut text = normalized(&old);
+        let places = places(&text);
+        if places.is_empty() {
+            return Ok(());
+        }
+        places.into_iter().for_each(|(at, new)| text.insert_str(at, &new));
+        if old.contains("\r\n") {
+            text = text.replace('\n', "\r\n");
+        }
+        project::write_atomic(file, text.as_bytes()).map_err(|e| e.to_string())
     }
 
     fn insert_table(&mut self, rows: usize, columns: usize, window: &mut Window, cx: &mut Context<Self>) {
@@ -1294,7 +1431,7 @@ impl Workspace {
             files: true,
             directories: false,
             multiple: true,
-            prompt: Some(t("Insertar").into()),
+            prompt: (!cfg!(windows)).then(|| t("Insertar").into()),
         });
         cx.spawn_in(window, async move |this, cx| {
             if let Ok(Ok(Some(paths))) = answer.await {
@@ -1466,6 +1603,22 @@ impl Workspace {
                         cx.reveal_path(&project.root);
                     }
                 })
+            }),
+            past: self.project.is_some().then(|| act(|this, window, cx| this.show_past(window, cx))),
+            spelling: self.settings.spelling,
+            spellings: [
+                (t("El idioma del documento"), SpellChoice::Auto),
+                ("Español", SpellChoice::Es),
+                ("English", SpellChoice::En),
+                (t("No revisar"), SpellChoice::Off),
+            ]
+            .map(|(label, choice)| {
+                let click: Click = Rc::new(Self::menu_action(cx, move |this, _, cx| {
+                    this.settings.spelling = choice;
+                    this.settings.save();
+                    this.refresh_spelling(cx);
+                }));
+                (label, choice, click)
             }),
             dark: (
                 self.settings.dark,
@@ -1664,6 +1817,10 @@ impl Workspace {
             .child(
                 button("nota", IconName::Superscript, t("Nota al pie")).on_click(insert(Snippet::Wrap("\\footnote{", "}"))),
             )
+            .child(
+                button("referencia", IconName::BookPlus, t("Añadir una referencia"))
+                    .on_click(cx.listener(|this, _, window, cx| this.ask_reference(window, cx))),
+            )
             .child(div().flex_1())
             .child(
                 button("ver-pdf", IconName::ScanSearch, t("Ver esta línea en el PDF (Ctrl+J)"))
@@ -1777,6 +1934,16 @@ impl Workspace {
             })
             .collect();
         let (shown, total) = (visible.len(), self.outline.len());
+        let current = self.docs.get(self.active).and_then(|doc| {
+            let line = doc.state.read(cx).cursor_position().line;
+            self.outline.iter().rposition(|(file, h)| *file == doc.path && h.line <= line)
+        });
+        if current != self.current_heading {
+            self.current_heading = current;
+            if let Some(ix) = current {
+                self.outline_scroll.scroll_to_item(ix, ScrollStrategy::Center);
+            }
+        }
         let files = uniform_list(
             "archivos",
             shown,
@@ -1790,10 +1957,7 @@ impl Workspace {
             "esquema",
             total,
             cx.processor(|this, range: Range<usize>, _, cx| {
-                let active = this.docs.get(this.active).map(|d| &d.path);
-                let line = active.map(|_| this.docs[this.active].state.read(cx).cursor_position().line);
-                let current =
-                    line.and_then(|line| this.outline.iter().rposition(|(file, h)| Some(file) == active && h.line <= line));
+                let current = this.current_heading;
                 range.filter_map(|ix| this.heading_row(ix, current == Some(ix), cx)).collect::<Vec<_>>()
             }),
         )
@@ -1893,6 +2057,10 @@ impl Workspace {
                             .appearance(false)
                             .bordered(false)
                             .text_size(px(self.settings.font_size))
+                            .context_menu({
+                                let state = doc.state.clone();
+                                move |menu, _, cx| editor_menu(menu, &state, cx)
+                            })
                             .on_paste(move |item, window, cx| {
                                 weak.update(cx, |this, cx| this.paste(item, window, cx)).unwrap_or(false)
                             }),
@@ -1991,6 +2159,11 @@ impl Workspace {
                         .label(tf("Arreglar todo ({})", &[&fixable]))
                         .on_click(cx.listener(|this, _, window, cx| this.apply_all_fixes(window, cx))),
                 )
+            })
+            .when(self.panel == Panel::Log && !self.build.log.is_empty(), |this| {
+                this.child(Button::new("copiar-registro").small().outline().label(t("Copiar todo")).on_click(cx.listener(
+                    |this, _, _, cx| cx.write_to_clipboard(ClipboardItem::new_string(this.build.log.to_string())),
+                )))
             })
             .child(
                 Button::new("cerrar-panel").ghost().small().icon(IconName::X).tooltip(t("Cerrar")).on_click(cx.listener(
@@ -2094,6 +2267,9 @@ impl Workspace {
     }
 
     fn render_preview(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
+        if let Some(past) = &self.past {
+            return self.render_past(past, cx);
+        }
         let theme = cx.theme().clone();
         if self.viewer.read(cx).has_document() {
             return self.viewer.clone().into_any_element();
@@ -2219,6 +2395,9 @@ struct MainMenu {
     open: Click,
     export: Option<Click>,
     reveal: Option<Click>,
+    past: Option<Click>,
+    spelling: SpellChoice,
+    spellings: [(&'static str, SpellChoice, Click); 4],
     dark: (bool, Click),
     wrap: (bool, Click),
     language: Option<Lang>,
@@ -2234,16 +2413,28 @@ impl MainMenu {
         };
         let (engine, engines) = (self.engine, self.engines);
         let (language, languages) = (self.language, self.languages);
-        let (export_off, reveal_off) = (self.export.is_none(), self.reveal.is_none());
+        let (spelling, spellings) = (self.spelling, self.spellings);
+        let (export_off, reveal_off, past_off) = (self.export.is_none(), self.reveal.is_none(), self.past.is_none());
         let nothing: Click = Rc::new(|_, _, _| {});
         menu.item(item(t("Documento nuevo"), self.new).icon(IconName::FilePlus))
             .item(item(t("Abrir una carpeta…"), self.open).icon(IconName::FolderOpen))
             .item(item(t("Mostrar la carpeta"), self.reveal.unwrap_or_else(|| nothing.clone())).disabled(reveal_off))
             .separator()
+            .item(item(t("Versiones anteriores…"), self.past.unwrap_or_else(|| nothing.clone())).icon(IconName::RotateCcwClock).disabled(past_off))
             .item(item(t("Exportar PDF…"), self.export.unwrap_or(nothing)).icon(IconName::Download).disabled(export_off))
             .separator()
             .item(item(t("Tema oscuro"), self.dark.1).checked(self.dark.0))
             .item(item(t("Ajustar líneas largas"), self.wrap.1).checked(self.wrap.0))
+            .submenu(t("Ortografía"), window, cx, move |menu, _, _| {
+                spellings.iter().fold(menu, |menu, (label, choice, click)| {
+                    let click = click.clone();
+                    menu.item(
+                        PopupMenuItem::new(*label)
+                            .checked(*choice == spelling)
+                            .on_click(move |event, window, cx| click(event, window, cx)),
+                    )
+                })
+            })
             // En los dos idiomas, para encontrarlo aunque no se entienda el actual.
             .submenu("Idioma / Language", window, cx, move |menu, _, _| {
                 languages.iter().fold(menu, |menu, (label, choice, click)| {
@@ -2266,6 +2457,26 @@ impl MainMenu {
                 })
             })
     }
+}
+
+/// El menú del botón derecho: primero, cómo se escribe la palabra que está mal.
+fn editor_menu(mut menu: NativeMenu, state: &Entity<EditorState>, cx: &App) -> NativeMenu {
+    let state = state.read(cx);
+    if let Some(wrong) = state.context_menu_misspelling(cx) {
+        if wrong.guesses.is_empty() {
+            menu = menu.menu_with_disabled(t("Sin sugerencias"), true, Box::new(LearnSpelling));
+        }
+        for guess in wrong.guesses {
+            menu = menu.menu(guess.clone(), Box::new(CorrectSpelling { replacement: guess }));
+        }
+        menu = menu.separator().menu(t("Añadir al diccionario"), Box::new(LearnSpelling)).separator();
+    }
+    let nothing = state.selected_range().is_empty();
+    menu.menu_with_disabled(t("Cortar"), nothing, Box::new(Cut))
+        .menu_with_disabled(t("Copiar"), nothing, Box::new(Copy))
+        .menu(t("Pegar"), Box::new(Paste))
+        .separator()
+        .menu(t("Seleccionar todo"), Box::new(SelectAll))
 }
 
 fn normalized(text: &str) -> String {

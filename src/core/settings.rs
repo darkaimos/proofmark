@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 
 use super::engine::EngineChoice;
 use super::i18n::Lang;
+use super::spell::SpellChoice;
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(default)]
@@ -17,6 +18,7 @@ pub struct Settings {
     pub engine: EngineChoice,
     pub font_size: f32,
     pub soft_wrap: bool,
+    pub spelling: SpellChoice,
     pub recent: Vec<PathBuf>,
 }
 
@@ -29,6 +31,7 @@ impl Default for Settings {
             engine: EngineChoice::Auto,
             font_size: 14.0,
             soft_wrap: true,
+            spelling: SpellChoice::Auto,
             recent: Vec::new(),
         }
     }

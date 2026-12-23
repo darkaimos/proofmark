@@ -206,3 +206,42 @@ fn common_mistakes_are_explained() {
         }
     }
 }
+
+/// El índice, las citas y las direcciones se pueden pulsar, y una referencia añadida por la app compila.
+#[test]
+#[ignore]
+fn links_and_references_work() {
+    use proofmark::core::bib::{declaration, parse};
+    use proofmark::core::pdf::Target;
+    let dir = temp();
+    let folder = dir.path().join("enlaces");
+    std::fs::create_dir_all(&folder).unwrap();
+    for package in ["", "\\usepackage{biblatex}\n"] {
+        let mut text = format!(
+            "\\documentclass{{article}}\n\\usepackage{{hyperref}}\n{package}\\begin{{document}}\n\\tableofcontents\n\\newpage\n\
+             \\section{{Uno}}\nVer \\cite{{web2020}} y \\href{{https://example.org/a}}{{esto}}.\\newpage\n\\section{{Dos}}\nFin.\n\\end{{document}}\n"
+        );
+        for (at, new) in declaration(&text, "refs") {
+            text.insert_str(at, &new);
+        }
+        let mut web = parse("@misc{web2020, title={Uno & dos_tres 100%}, year={2020}, howpublished={Casa}}").unwrap();
+        web.set("note", "\\url{https://example.org/b_c?d=1&e=%20}");
+        std::fs::write(folder.join("refs.bib"), web.write()).unwrap();
+        std::fs::write(folder.join("main.tex"), &text).unwrap();
+        let out = build(&folder);
+        if out.log.contains("`biblatex.sty' not found") {
+            continue;
+        }
+        assert!(out.ok, "{package}: {:#?}\n{}", out.issues, out.log);
+        let document = Document::open(out.pdf.unwrap()).unwrap();
+        let first = document.links(0);
+        let pages: Vec<usize> =
+            first.iter().filter_map(|l| if let Target::Place { page, .. } = l.target { Some(page) } else { None }).collect();
+        assert!(pages.contains(&1) && pages.contains(&2), "{package}: {first:?}");
+        assert!(document.links(1).iter().any(|l| l.target == Target::Web("https://example.org/a".into())));
+        let (_, height) = document.sizes[0];
+        assert!(first.iter().all(|l| l.y > 0.0 && l.y + l.height < height && l.width > 5.0), "{first:?}");
+        let last = document.links(2);
+        assert!(last.iter().any(|l| l.target == Target::Web("https://example.org/b_c?d=1&e=%20".into())), "{package}: {last:?}");
+    }
+}

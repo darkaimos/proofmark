@@ -10,11 +10,13 @@ use std::time::Duration;
 use gpui::prelude::FluentBuilder as _;
 use gpui::*;
 use gpui_component::button::{Button, ButtonVariants as _};
+use gpui_component::input::{Input, InputEvent, InputState};
+use gpui_component::tooltip::Tooltip;
 use gpui_component::scroll::ScrollableElement as _;
 use gpui_component::{ActiveTheme as _, Disableable as _, Sizable as _, h_flex, v_flex};
 use gpui_kit_assets::IconName;
 
-use crate::core::pdf::{Bitmap, Document};
+use crate::core::pdf::{Bitmap, Document, Target};
 use crate::core::i18n::{t, tf};
 use crate::core::synctex::{Area, SyncTex};
 
@@ -54,12 +56,27 @@ pub struct Viewer {
     pending_reveal: Option<Area>,
     painting: Option<Task<()>>,
     highlight_task: Option<Task<()>>,
+    page_input: Entity<InputState>,
+    /// Desde dónde se siguió cada enlace: página y puntos dentro de ella.
+    visited: Vec<(usize, f32)>,
+    _subscription: Subscription,
 }
 
 impl EventEmitter<ViewerEvent> for Viewer {}
 
 impl Viewer {
-    pub fn new(_: &mut Context<Self>) -> Self {
+    pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let page_input = cx.new(|cx| InputState::new(window, cx));
+        let subscription = cx.subscribe_in(&page_input, window, |this, input, event: &InputEvent, window, cx| {
+            if matches!(event, InputEvent::PressEnter { .. }) {
+                if let Ok(page) = input.read(cx).value().trim().parse::<usize>() {
+                    this.go_to_page(page.clamp(1, this.page_count().max(1)) - 1, cx);
+                }
+                // Al soltar el foco vuelve a mostrar la página en la que se está.
+                window.blur(cx);
+                cx.notify();
+            }
+        });
         Self {
             document: None,
             sync: None,
@@ -73,6 +90,9 @@ impl Viewer {
             pending_reveal: None,
             painting: None,
             highlight_task: None,
+            page_input,
+            visited: Vec::new(),
+            _subscription: subscription,
         }
     }
 
@@ -101,6 +121,8 @@ impl Viewer {
         self.sync = None;
         self.revision += 1;
         self.painting = None;
+        self.zoom = Zoom::FitWidth;
+        self.visited.clear();
         self.forget(|_, _| true, cx);
         self.scroll.set_offset(point(px(0.), px(0.)));
         cx.notify();
@@ -196,6 +218,41 @@ impl Viewer {
         }
     }
 
+    fn follow(&mut self, target: &Target, cx: &mut Context<Self>) {
+        match target {
+            Target::Web(url) => cx.open_url(url),
+            Target::Place { page, y } => {
+                let scale = self.scale();
+                let top = -f32::from(self.scroll.offset().y);
+                let tops = self.page_tops(scale);
+                let here = tops.iter().rposition(|(t, _)| *t <= top).unwrap_or(0);
+                if let Some((start, _)) = tops.get(here) {
+                    self.visited.push((here, (top - start) / scale));
+                }
+                // Un poco de aire por encima del título.
+                self.scroll_to(*page, (y - 14.0).max(-10.0), cx);
+            }
+        }
+    }
+
+    fn go_back(&mut self, cx: &mut Context<Self>) {
+        if let Some((page, y)) = self.visited.pop() {
+            self.scroll_to(page, y, cx);
+        }
+    }
+
+    /// Pone arriba del todo una altura de una página, en puntos.
+    fn scroll_to(&mut self, page: usize, y: f32, cx: &mut Context<Self>) {
+        let scale = self.scale();
+        let tops = self.page_tops(scale);
+        let Some((start, _)) = tops.get(page) else { return };
+        let total = tops.last().map_or(0.0, |(t, h)| t + h + MARGIN);
+        let limit = (total - f32::from(self.viewport.size.height)).max(0.0);
+        let offset = (start + y * scale).clamp(0.0, limit);
+        self.scroll.set_offset(point(self.scroll.offset().x, px(-offset)));
+        cx.notify();
+    }
+
     /// Dibuja en segundo plano lo que falte cerca de la vista.
     fn paint_missing(&mut self, visible: std::ops::Range<usize>, pixel_scale: f32, cx: &mut Context<Self>) {
         let Some(document) = self.document.clone() else { return };
@@ -241,9 +298,13 @@ impl Viewer {
         }
     }
 
-    fn toolbar(&self, cx: &mut Context<Self>) -> impl IntoElement {
+    fn toolbar(&self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let (page, pages) = (self.current_page(), self.page_count());
         let ready = self.has_document();
+        let shown = (page + 1).to_string();
+        if !self.page_input.focus_handle(cx).is_focused(window) && self.page_input.read(cx).value() != shown {
+            self.page_input.update(cx, |input, cx| input.set_value(shown, window, cx));
+        }
         let percent = (self.scale() / BASE * 100.0).round();
         h_flex()
             .h(px(38.))
@@ -272,12 +333,23 @@ impl Viewer {
                     .on_click(cx.listener(|this, _, _, cx| this.go_to_page(this.current_page() + 1, cx))),
             )
             .when(ready, |this| {
-                this.child(
+                this.child(div().w(px(44.)).flex_none().child(Input::new(&self.page_input).small())).child(
                     div()
                         .px_1()
+                        .whitespace_nowrap()
                         .text_sm()
                         .text_color(cx.theme().muted_foreground)
-                        .child(tf("{} de {}", &[&(page + 1), &pages])),
+                        .child(tf("de {}", &[&pages])),
+                )
+            })
+            .when(!self.visited.is_empty(), |this| {
+                this.child(
+                    Button::new("volver")
+                        .ghost()
+                        .small()
+                        .icon(IconName::Undo2)
+                        .tooltip(t("Volver a donde estabas"))
+                        .on_click(cx.listener(|this, _, _, cx| this.go_back(cx))),
                 )
             })
             .child(div().flex_1())
@@ -388,6 +460,28 @@ impl Viewer {
                     .when_some(self.images.get(&page), |this, i| {
                         this.child(img(i.image.clone()).absolute().top_0().left_0().size_full())
                     })
+                    .children(document.links(page).iter().enumerate().map(|(ix, link)| {
+                        let target = link.target.clone();
+                        let tip = match &target {
+                            Target::Web(url) => url.clone(),
+                            Target::Place { page, .. } => tf("Ir a la página {}", &[&(page + 1)]),
+                        };
+                        div()
+                            .id(("enlace", ix))
+                            .absolute()
+                            .left(px(link.x * scale))
+                            .top(px(link.y * scale))
+                            .w(px(link.width * scale))
+                            .h(px(link.height * scale))
+                            .rounded(px(2.))
+                            .cursor_pointer()
+                            .hover(|s| s.bg(rgba(0x8b6cf026)))
+                            .tooltip(move |window, cx| Tooltip::new(tip.clone()).build(window, cx))
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                cx.stop_propagation();
+                                this.follow(&target, cx);
+                            }))
+                    }))
                     .when_some(highlight, |this, a| {
                         this.child(
                             div()
@@ -420,7 +514,7 @@ impl Render for Viewer {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let pages = self.pages(window, cx);
         let this = cx.entity().downgrade();
-        v_flex().size_full().child(self.toolbar(cx)).child(
+        v_flex().size_full().child(self.toolbar(window, cx)).child(
             div()
                 .relative()
                 .flex_1()

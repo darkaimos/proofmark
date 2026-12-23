@@ -334,6 +334,8 @@ fn explain(message: &str, command: Option<&str>) -> Option<String> {
         t("Un \\left( no tiene su \\right). Tienen que ir los dos en la misma fórmula.").into()
     } else if has("Extra \\right") {
         t("Hay un \\right) sin su \\left( delante.").into()
+    } else if has("No \\author given") || has("No \\title given") {
+        t("La portada está incompleta. Añade \\title{…} y \\author{…} antes de \\begin{document}.").into()
     } else if has("Can be used only in preamble") {
         t("Esta línea tiene que ir antes de \\begin{document}.").into()
     } else if has("Illegal unit of measure") || has("Missing number") {

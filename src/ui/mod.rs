@@ -2,6 +2,8 @@
 
 mod completion;
 mod insert;
+mod past;
+mod references;
 mod theme;
 mod viewer;
 mod welcome;

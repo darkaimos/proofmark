@@ -18,6 +18,10 @@ Hecho en Rust con [GPUI](https://crates.io/crates/gpui).
 - **Botones** para títulos, listas, tablas, fórmulas, símbolos, enlaces y notas. Añaden el paquete que haga falta.
 - **Imágenes** arrastrándolas o pegándolas, capturas de pantalla incluidas: se copian al proyecto y se colocan.
 - **Siete plantillas**: artículo, memoria, currículum, presentación, apuntes, carta y en blanco.
+- **Ortografía en español e inglés**, según el idioma del documento. Botón derecho para corregir o añadir la palabra.
+- **Referencias** por DOI, ISBN o arXiv, pegando una cita BibTeX o a mano: se guardan en el `.bib` y quedan citadas.
+- **Versiones anteriores**: Proofmark guarda una cada pocos minutos, enseña qué ha cambiado y la recupera.
+- **PDF con enlaces**: el índice, las citas y las webs se pueden pulsar, y hay un botón para volver.
 - **Proyectos de varios archivos** en carpetas normales, compatibles con cualquier otro editor.
 - **Español e inglés**, en Menú → Idioma / Language. Por defecto usa el del sistema.
 - Tema claro y oscuro.
@@ -78,7 +82,7 @@ En macOS, `Cmd` en lugar de `Ctrl`.
 src/core/   Lógica sin interfaz: motor, errores, SyncTeX, autocompletado, plantillas, PDF
 src/ui/     Interfaz: ventana principal, visor, pantalla inicial, temas
 templates/  Plantillas .tex, en español (es) y en inglés (en)
-assets/     Icono
+assets/     Icono y diccionarios
 tests/      Pruebas que compilan documentos de verdad
 ```
 
@@ -88,6 +92,15 @@ cargo test --test compile -- --ignored    # con LaTeX instalado
 ```
 
 El PDF y los archivos auxiliares van a la carpeta oculta `.proofmark` de cada proyecto; se puede borrar.
+
+## Privacidad
+
+Tus documentos no salen del equipo. Proofmark solo se conecta para descargar el motor y los paquetes de LaTeX,
+y para consultar doi.org u Open Library cuando pulsas «Buscar» en una referencia.
+
+Las versiones anteriores están en `historial` y las palabras que añades, en `diccionario.txt` (en Windows, dentro de
+`%LOCALAPPDATA%\Proofmark` y `%APPDATA%\Proofmark`). Se guardan solo los textos: todas las del último día, una por
+hora durante una semana y una al día durante tres meses.
 
 ## Seguridad
 
@@ -101,8 +114,9 @@ Si la app se cierra sola, el motivo queda en `fallos.txt` (en Windows, dentro de
 - Escritura visual, sin ver el código.
 - Añadir texto y fórmulas sobre un PDF existente.
 - Convertir un PDF en LaTeX.
-- Corrector ortográfico y más idiomas. Los textos están en `src/core/en.tsv`; una prueba avisa si falta alguno.
+- Más idiomas. Los textos están en `src/core/en.tsv`; una prueba avisa si falta alguno.
 
 ## Licencia
 
-MIT. Tectonic y GPUI tienen sus propias licencias libres.
+MIT. Tectonic y GPUI tienen sus propias licencias libres. Los diccionarios son los de
+LibreOffice, con sus licencias en `assets/diccionarios`.

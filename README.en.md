@@ -18,6 +18,10 @@ Built in Rust with [GPUI](https://crates.io/crates/gpui).
 - **Buttons** for headings, lists, tables, formulas, symbols, links and footnotes. They add any package needed.
 - **Images** by dragging or pasting, screenshots included: they are copied into the project and placed.
 - **Seven templates**: article, report, résumé, presentation, lecture notes, letter and blank.
+- **Spelling in English and Spanish**, following the document's language. Right-click to correct or add a word.
+- **References** by DOI, ISBN or arXiv, from a pasted BibTeX citation or by hand: saved to the `.bib` and cited.
+- **Previous versions**: Proofmark saves one every few minutes, shows what changed and restores it.
+- **PDF links**: the table of contents, citations and web addresses are clickable, with a button to go back.
 - **Multi-file projects** in ordinary folders that any other editor can open.
 - **English and Spanish**, in Menu → Idioma / Language. It follows your system by default.
 - Light and dark themes.
@@ -47,6 +51,15 @@ The first build takes a while because it includes all of GPUI.
 `.github/workflows/compilar.yml` builds Windows, Linux and macOS versions on GitHub. A tag such as
 `v0.2.0` also publishes them under *Releases*.
 
+## Privacy
+
+Your documents never leave your computer. Proofmark only goes online to download the LaTeX engine and packages,
+and to ask doi.org or Open Library when you press “Look up” in a reference.
+
+Previous versions are kept in `historial` and the words you add in `diccionario.txt` (on Windows, in
+`%LOCALAPPDATA%\Proofmark` and `%APPDATA%\Proofmark`). Only text files are saved: every version from the last day,
+one per hour for a week, and one per day for three months.
+
 ## Safety
 
 Compiling someone else's project doesn't run system commands: `\write18` is off and `.latexmkrc` files
@@ -56,4 +69,5 @@ If the app closes by itself, the reason is saved in `fallos.txt` (on Windows, in
 
 ## License
 
-MIT. Tectonic and GPUI have their own free licenses.
+MIT. Tectonic and GPUI have their own free licenses. The dictionaries are the ones used by
+LibreOffice, with their licenses in `assets/diccionarios`.
