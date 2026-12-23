@@ -213,7 +213,7 @@ impl Render for ReferenceForm {
                             .child(t("También puedes pegar una cita BibTeX, o rellenar los datos a mano.")),
                     }),
             )
-            .child(div().h(px(1.)).bg(theme.border))
+            .child(div().h(px(1.)).bg(theme.sidebar_border))
             .child(h_flex().gap_1().flex_wrap().children(kinds().into_iter().map(|(kind, label, ..)| {
                 Button::new(kind).small().ghost().label(label).selected(self.found.kind == kind).on_click(cx.listener(
                     move |this, _, _, cx| {

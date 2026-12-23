@@ -199,9 +199,9 @@ impl Workspace {
                     .pl_3()
                     .pr_2()
                     .border_b_1()
-                    .border_color(theme.border)
+                    .border_color(theme.sidebar_border)
                     .bg(theme.sidebar)
-                    .child(div().flex_1().text_sm().font_semibold().child(t("Versiones anteriores")))
+                    .child(super::theme::heading(t("Versiones anteriores"), cx).flex_1())
                     .child(Button::new("cerrar-versiones").ghost().small().icon(IconName::X).tooltip(t("Volver al PDF")).on_click(
                         cx.listener(|this, _, _, cx| {
                             this.past = None;
@@ -221,7 +221,7 @@ impl Workspace {
                     .py_2()
                     .border_t_1()
                     .border_b_1()
-                    .border_color(theme.border)
+                    .border_color(theme.sidebar_border)
                     .bg(theme.sidebar)
                     .child(div().flex_1().text_sm().child(t("Cambios desde entonces")))
                     .when(several, |this| {

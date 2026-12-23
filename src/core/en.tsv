@@ -110,7 +110,6 @@ Documento nuevo	New document
 Abrir una carpeta…	Open a folder…
 Mostrar la carpeta	Show the folder
 Exportar PDF…	Export PDF…
-Tema oscuro	Dark theme
 Ajustar líneas largas	Wrap long lines
 Motor de LaTeX	LaTeX engine
 Igual que el sistema	Same as the system
@@ -509,3 +508,8 @@ Guardado	Saved
 Guardando…	Saving…
 Sin guardar	Not saved
 Solo cuando yo lo pida	Only when I ask
+Tema	Theme
+Oscuro	Dark
+Claro	Light
+Consola	Console
+Neón	Neon

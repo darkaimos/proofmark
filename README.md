@@ -25,7 +25,12 @@ Hecho en Rust con [GPUI](https://crates.io/crates/gpui).
 - **Proyectos de varios archivos** en carpetas normales, compatibles con cualquier otro editor.
 - **Español e inglés**, en Menú → Idioma / Language. Por defecto usa el del sistema.
 - **Sitio para escribir**: los archivos y el PDF se ocultan con un botón.
-- Tema claro y oscuro.
+- **Cuatro temas**: oscuro, claro, *Consola* (paneles en mosaico, inspirado en los escritorios Hyprland como Omarchy)
+  y *Neón* (bloques planos y amarillo ácido, inspirado en el diseño gráfico de Marathon).
+
+| Consola | Neón |
+| --- | --- |
+| ![Tema Consola](docs/consola.png) | ![Tema Neón](docs/neon.png) |
 
 Los documentos con `\usepackage[T1]{fontenc}` se avisan y se arreglan con un botón, porque Tectonic
 mostraría mal signos como ¿ « €.
@@ -84,7 +89,7 @@ En macOS, `Cmd` en lugar de `Ctrl`.
 src/core/   Lógica sin interfaz: motor, errores, SyncTeX, autocompletado, plantillas, PDF
 src/ui/     Interfaz: ventana principal, visor, pantalla inicial, temas
 templates/  Plantillas .tex, en español (es) y en inglés (en)
-assets/     Icono y diccionarios
+assets/     Icono, diccionarios y letra del editor
 tests/      Pruebas que compilan documentos de verdad
 ```
 
@@ -121,4 +126,5 @@ Si la app se cierra sola, el motivo queda en `fallos.txt` (en Windows, dentro de
 ## Licencia
 
 MIT. Tectonic y GPUI tienen sus propias licencias libres. Los diccionarios son los de
-LibreOffice, con sus licencias en `assets/diccionarios`.
+LibreOffice, con sus licencias en `assets/diccionarios`. La letra del editor es
+JetBrains Mono, con licencia OFL en `assets/fuentes`.

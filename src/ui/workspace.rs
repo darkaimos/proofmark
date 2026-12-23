@@ -41,7 +41,7 @@ use crate::core::log::{Issue, Severity};
 use crate::core::outline::{self, Heading};
 use crate::core::pdf::Document;
 use crate::core::project::{self, Entry, FileKind};
-use crate::core::settings::{Settings, documents_dir};
+use crate::core::settings::{Settings, ThemeChoice, documents_dir};
 use crate::core::spell::{self, SpellChoice, Speller};
 use crate::core::templates::TEMPLATES;
 use crate::core::{install, synctex::SyncTex};
@@ -166,7 +166,7 @@ impl Workspace {
     pub fn new(open: Option<PathBuf>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let settings = Settings::load();
         apply_language(settings.language);
-        theme::apply(settings.dark, cx);
+        theme::apply(settings.theme(), cx);
         let viewer = cx.new(|cx| Viewer::new(window, cx));
         let name_input = cx.new(|cx| InputState::new(window, cx).placeholder(t("Mi documento")));
         let subscriptions = vec![
@@ -1550,7 +1550,7 @@ impl Workspace {
         let close = cx.entity().downgrade();
 
         TitleBar::new()
-            .h(px(44.))
+            .h(px(42.))
             .on_close_window(move |_, window, cx| {
                 let _ = close.update(cx, |this, cx| {
                     this.stop_build();
@@ -1594,7 +1594,22 @@ impl Workspace {
                                 )
                             }),
                     )
-                    .child(div().font_semibold().truncate().child(name.unwrap_or_else(|| "Proofmark".into())))
+                    .child({
+                        let name = name.unwrap_or_else(|| "Proofmark".into());
+                        let theme = cx.theme();
+                        let blocks = theme::look(cx).blocks;
+                        div()
+                            .truncate()
+                            .text_sm()
+                            .font_semibold()
+                            .when(blocks, |this| {
+                                this.px_2()
+                                    .bg(theme.primary)
+                                    .text_color(theme.primary_foreground)
+                                    .font_family(theme.mono_font_family.clone())
+                            })
+                            .child(if blocks { name.to_uppercase() } else { name })
+                    })
                     .children(saved.map(|text| {
                         div().flex_none().text_xs().text_color(cx.theme().muted_foreground).child(text)
                     })),
@@ -1687,15 +1702,25 @@ impl Workspace {
                     }
                 })
             }),
-            dark: (
-                self.settings.dark,
-                act(|this, _, cx| {
-                    this.settings.dark = !this.settings.dark;
+            theme: self.settings.theme(),
+            themes: [
+                (t("Oscuro"), ThemeChoice::Dark),
+                (t("Claro"), ThemeChoice::Light),
+                (t("Consola"), ThemeChoice::Console),
+                (t("Neón"), ThemeChoice::Neon),
+            ]
+            .map(|(label, choice)| {
+                let click: Click = Rc::new(Self::menu_action(cx, move |this, _, cx| {
+                    this.settings.theme = Some(choice);
                     this.settings.save();
-                    theme::apply(this.settings.dark, cx);
+                    theme::apply(choice, cx);
+                    // Los subrayados llevan el color puesto.
+                    this.underline_all(cx);
+                    this.show_diagnostics(cx);
                     cx.refresh_windows();
-                }),
-            ),
+                }));
+                (label, choice, click)
+            }),
             wrap: (
                 self.settings.soft_wrap,
                 act(|this, window, cx| {
@@ -1737,7 +1762,7 @@ impl Workspace {
         let button = |id: &'static str, icon: IconName, tip: &'static str| {
             Button::new(id).ghost().small().icon(icon).tooltip(tip).disabled(!editable)
         };
-        let line = || div().w(px(1.)).h(px(18.)).mx_1().bg(theme.border);
+        let line = || div().w(px(1.)).h(px(18.)).mx_1().bg(theme.sidebar_border);
 
         let headings = {
             let weak = weak.clone();
@@ -1784,7 +1809,7 @@ impl Workspace {
                             div()
                                 .id(("celda", row * 10 + column))
                                 .size(px(22.))
-                                .rounded(px(3.))
+                                .rounded(theme.radius)
                                 .border_1()
                                 .border_color(if on { theme.primary } else { theme.border })
                                 .bg(if on { theme.primary.opacity(0.3) } else { theme.background })
@@ -1879,7 +1904,7 @@ impl Workspace {
             .px_2()
             .gap(px(2.))
             .border_b_1()
-            .border_color(theme.border)
+            .border_color(theme.sidebar_border)
             .bg(theme.sidebar)
             .child(headings)
             .child(line())
@@ -1929,6 +1954,8 @@ impl Workspace {
             _ => IconName::File,
         };
         let selected = active == Some(&entry.path);
+        let solid = selected && theme::look(cx).blocks;
+        let quiet = if solid { theme.primary_foreground } else { theme.muted_foreground };
         let is_main = main == Some(&entry.path);
         let (path, is_dir) = (entry.path.clone(), entry.is_dir);
         let (weak, menu_path) = (weak.clone(), entry.path.clone());
@@ -1940,18 +1967,19 @@ impl Workspace {
             .child(
         h_flex()
             .size_full()
-            .rounded(px(6.))
+            .rounded(theme.radius)
             .pl(px(8. + 14. * entry.depth as f32))
             .pr_2()
             .gap_2()
             .cursor_pointer()
             .text_sm()
             .when(selected, |this| this.bg(theme.accent).font_medium())
+            .when(solid, |this| this.bg(theme.primary).text_color(theme.primary_foreground))
             .when(!selected, |this| this.hover(|s| s.bg(theme.accent.opacity(0.5))))
-            .child(Icon::new(icon).size_4().flex_none().text_color(theme.muted_foreground))
+            .child(Icon::new(icon).size_4().flex_none().text_color(quiet))
             .child(div().flex_1().min_w_0().truncate().child(entry.name.clone()))
             .when(is_main, |this| {
-                this.child(div().flex_none().text_xs().text_color(theme.primary).child(t("principal")))
+                this.child(div().flex_none().text_xs().text_color(quiet).child(t("principal")))
             })
             )
             .on_click(cx.listener(move |this, _, window, cx| {
@@ -2001,7 +2029,7 @@ impl Workspace {
             .child(
                 h_flex()
                     .size_full()
-                    .rounded(px(6.))
+                    .rounded(theme.radius)
                     .pl(px(8. + 12. * heading.level as f32))
                     .pr_2()
                     .cursor_pointer()
@@ -2058,9 +2086,7 @@ impl Workspace {
         .size_full()
         .track_scroll(&self.outline_scroll);
 
-        let title = |text: &'static str| {
-            div().text_xs().font_semibold().text_color(theme.muted_foreground).child(text)
-        };
+        let title = |text: &'static str| theme::heading(text, cx);
         let files = v_flex()
             .size_full()
             .child(
@@ -2092,14 +2118,15 @@ impl Workspace {
                 }
             }));
         // Los archivos ocupan lo que necesitan y el resto es para el esquema; se puede arrastrar.
-        let wanted = px((46. + 28. * shown as f32).clamp(150., 320.));
+        let frame = if theme::look(cx).tiles { 12. } else { 0. };
+        let wanted = px((46. + frame + 28. * shown as f32).clamp(150., 320.));
         div()
             .size_full()
             .bg(theme.sidebar)
             .child(
                 v_resizable("lateral")
-                    .child(resizable_panel().size(wanted).size_range(px(90.)..Pixels::MAX).child(files))
-                    .child(resizable_panel().size_range(px(90.)..Pixels::MAX).child(headings)),
+                    .child(resizable_panel().size(wanted).size_range(px(90.)..Pixels::MAX).child(theme::tile(files, false, cx)))
+                    .child(resizable_panel().size_range(px(90.)..Pixels::MAX).child(theme::tile(headings, false, cx))),
             )
             .into_any_element()
     }
@@ -2122,7 +2149,7 @@ impl Workspace {
                 .text_sm()
                 .cursor_pointer()
                 .border_r_1()
-                .border_color(theme.border)
+                .border_color(theme.sidebar_border)
                 .text_color(if selected { theme.foreground } else { theme.muted_foreground })
                 .when(selected, |this| this.bg(theme.background))
                 .child(name)
@@ -2225,7 +2252,7 @@ impl Workspace {
                         .overflow_x_scroll()
                         .bg(theme.tab_bar)
                         .border_b_1()
-                        .border_color(theme.border)
+                        .border_color(theme.sidebar_border)
                         .children(tabs),
                 )
             })
@@ -2373,7 +2400,7 @@ impl Workspace {
             .h(px(210.))
             .flex_none()
             .border_t_1()
-            .border_color(theme.border)
+            .border_color(theme.sidebar_border)
             .bg(theme.sidebar)
             .child(header)
             .child(body)
@@ -2393,7 +2420,7 @@ impl Workspace {
             message
                 .child(div().font_semibold().child(t("Descargando el motor de LaTeX")))
                 .child(
-                    div().w(px(260.)).h(px(6.)).rounded_full().bg(theme.border).child(
+                    div().w(px(260.)).h(px(6.)).rounded_full().bg(theme.sidebar_border).child(
                         div().h_full().rounded_full().bg(theme.primary).w(relative(progress.max(0.02))),
                     ),
                 )
@@ -2526,7 +2553,7 @@ impl Workspace {
             .gap_4()
             .text_xs()
             .border_t_1()
-            .border_color(theme.border)
+            .border_color(if theme::look(cx).tiles { theme.title_bar } else { theme.sidebar_border })
             .bg(theme.status_bar)
             .text_color(theme.muted_foreground)
             .child(
@@ -2534,7 +2561,7 @@ impl Workspace {
                     .id("estado")
                     .px_1()
                     .gap_1()
-                    .rounded(px(4.))
+                    .rounded(theme.radius)
                     .cursor_pointer()
                     .hover(|s| s.bg(theme.accent))
                     .child(Icon::new(icon).size_3p5().text_color(color))
@@ -2579,7 +2606,8 @@ struct MainMenu {
     open: Click,
     export: Option<Click>,
     reveal: Option<Click>,
-    dark: (bool, Click),
+    theme: ThemeChoice,
+    themes: [(&'static str, ThemeChoice, Click); 4],
     wrap: (bool, Click),
     language: Option<Lang>,
     languages: [(&'static str, Option<Lang>, Click); 3],
@@ -2592,6 +2620,7 @@ impl MainMenu {
         let item = |label: &'static str, click: Click| {
             PopupMenuItem::new(label).on_click(move |event, window, cx| click(event, window, cx))
         };
+        let (theme, themes) = (self.theme, self.themes);
         let (engine, engines) = (self.engine, self.engines);
         let (language, languages) = (self.language, self.languages);
         let (export_off, reveal_off) = (self.export.is_none(), self.reveal.is_none());
@@ -2602,8 +2631,17 @@ impl MainMenu {
             .separator()
             .item(item(t("Exportar PDF…"), self.export.unwrap_or(nothing)).icon(IconName::Download).action(Box::new(ExportPdf)).disabled(export_off))
             .separator()
-            .item(item(t("Tema oscuro"), self.dark.1).checked(self.dark.0))
             .item(item(t("Ajustar líneas largas"), self.wrap.1).checked(self.wrap.0))
+            .submenu(t("Tema"), window, cx, move |menu, _, _| {
+                themes.iter().fold(menu, |menu, (label, choice, click)| {
+                    let click = click.clone();
+                    menu.item(
+                        PopupMenuItem::new(*label)
+                            .checked(*choice == theme)
+                            .on_click(move |event, window, cx| click(event, window, cx)),
+                    )
+                })
+            })
             // En los dos idiomas, para encontrarlo aunque no se entienda el actual.
             .submenu("Idioma / Language", window, cx, move |menu, _, _| {
                 languages.iter().fold(menu, |menu, (label, choice, click)| {
@@ -2665,15 +2703,21 @@ fn disk_time(path: &Path) -> Option<SystemTime> {
 }
 
 impl Render for Workspace {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let title = self.render_title(cx).into_any_element();
         let body = if self.project.is_none() {
             self.render_welcome(cx).into_any_element()
         } else {
             let (files, pdf) = (self.settings.show_files, self.pdf_visible());
             let sidebar = files.then(|| self.render_sidebar(cx).into_any_element());
+            // En mosaico se marca el panel en el que se escribe, como hace el escritorio.
+            let writing = self.docs.get(self.active).is_some_and(|d| d.state.focus_handle(cx).is_focused(window));
             let editor = self.render_editor(cx).into_any_element();
-            let preview = pdf.then(|| self.render_preview(cx).into_any_element());
+            let editor = theme::tile(editor, writing, cx);
+            let preview = pdf.then(|| {
+                let preview = self.render_preview(cx).into_any_element();
+                theme::tile(preview, false, cx)
+            });
             // Un nombre para cada combinación: los tamaños se recuerdan por posición.
             let id = match (files, pdf) {
                 (true, true) => "paneles",

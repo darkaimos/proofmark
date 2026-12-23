@@ -4987,7 +4987,7 @@ dependencies = [
 
 [[package]]
 name = "proofmark"
-version = "0.1.0-rc.7"
+version = "0.1.0-rc.8"
 dependencies = [
  "anyhow",
  "dirs",

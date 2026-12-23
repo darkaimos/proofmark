@@ -8,12 +8,22 @@ use super::engine::EngineChoice;
 use super::i18n::Lang;
 use super::spell::SpellChoice;
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ThemeChoice {
+    Dark,
+    Light,
+    Console,
+    Neon,
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
     /// `None`: el del sistema.
     pub language: Option<Lang>,
+    /// De cuando solo había dos temas; vale mientras no se elija otro.
     pub dark: bool,
+    pub theme: Option<ThemeChoice>,
     pub auto_compile: bool,
     pub engine: EngineChoice,
     pub font_size: f32,
@@ -29,6 +39,7 @@ impl Default for Settings {
         Self {
             language: None,
             dark: true,
+            theme: None,
             auto_compile: true,
             engine: EngineChoice::Auto,
             font_size: 14.0,
@@ -42,6 +53,10 @@ impl Default for Settings {
 }
 
 impl Settings {
+    pub fn theme(&self) -> ThemeChoice {
+        self.theme.unwrap_or(if self.dark { ThemeChoice::Dark } else { ThemeChoice::Light })
+    }
+
     fn file() -> Option<PathBuf> {
         Some(dirs::config_dir()?.join("Proofmark").join("ajustes.json"))
     }

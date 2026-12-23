@@ -25,7 +25,8 @@ Built in Rust with [GPUI](https://crates.io/crates/gpui).
 - **Multi-file projects** in ordinary folders that any other editor can open.
 - **English and Spanish**, in Menu → Idioma / Language. It follows your system by default.
 - **Room to write**: hide the files (`Ctrl+Shift+A`) or the PDF (`Ctrl+Shift+P`).
-- Light and dark themes.
+- **Four themes**: dark, light, *Console* (tiled panels, inspired by Hyprland desktops such as Omarchy) and *Neon*
+  (flat blocks and acid yellow, inspired by the graphic design of Marathon).
 
 You don't need to install LaTeX: the first time, Proofmark offers to download
 [Tectonic](https://tectonic-typesetting.github.io) (10–21 MB). The packages each document uses are
@@ -71,4 +72,5 @@ If the app closes by itself, the reason is saved in `fallos.txt` (on Windows, in
 ## License
 
 MIT. Tectonic and GPUI have their own free licenses. The dictionaries are the ones used by
-LibreOffice, with their licenses in `assets/diccionarios`.
+LibreOffice, with their licenses in `assets/diccionarios`. The editor font is
+JetBrains Mono, under the OFL license in `assets/fuentes`.

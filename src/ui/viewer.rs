@@ -312,7 +312,7 @@ impl Viewer {
             .px_2()
             .gap_1()
             .border_b_1()
-            .border_color(cx.theme().border)
+            .border_color(cx.theme().sidebar_border)
             .bg(cx.theme().sidebar)
             .child(
                 Button::new("page-prev")
@@ -435,6 +435,7 @@ impl Viewer {
         let near = move |(top, h): (f32, f32)| top + h >= view_top - height && top <= view_top + 2.0 * height;
         self.page_bounds.borrow_mut().retain(|page, _| tops.get(*page).is_some_and(|t| near(*t)));
 
+        let accent = cx.theme().primary;
         let mut column = v_flex().items_center().gap(px(GAP)).py(px(MARGIN)).px(px(MARGIN)).min_w_full();
         for (page, (w, h)) in document.sizes.iter().enumerate() {
             if !near(tops[page]) {
@@ -475,7 +476,7 @@ impl Viewer {
                             .h(px(link.height * scale))
                             .rounded(px(2.))
                             .cursor_pointer()
-                            .hover(|s| s.bg(rgba(0x8b6cf026)))
+                            .hover(|s| s.bg(accent.opacity(0.18)))
                             .tooltip(move |window, cx| Tooltip::new(tip.clone()).build(window, cx))
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 cx.stop_propagation();
@@ -491,7 +492,7 @@ impl Viewer {
                                 .w(px(a.width * scale + 8.))
                                 .h(px(a.height * scale + 6.))
                                 .rounded(px(3.))
-                                .bg(rgba(0x8b6cf03a)),
+                                .bg(accent.opacity(0.28)),
                         )
                     })
                     .on_click(cx.listener(move |this, event: &ClickEvent, _, cx| {
@@ -520,6 +521,10 @@ impl Render for Viewer {
                 .flex_1()
                 .min_h_0()
                 .bg(cx.theme().muted)
+                .when(super::theme::look(cx).blocks, |this| {
+                    let stripes = pattern_slash(cx.theme().sidebar_border, 1.0, 7.0);
+                    this.child(div().absolute().size_full().bg(stripes))
+                })
                 .child(
                     canvas(
                         move |bounds, window, cx| {

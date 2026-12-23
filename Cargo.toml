@@ -3,7 +3,7 @@ name = "proofmark"
 description = "Editor de LaTeX de escritorio, libre y gratuito"
 license = "MIT"
 authors = ["Dabi"]
-version = "0.1.0-rc.7"
+version = "0.1.0-rc.8"
 edition = "2024"
 rust-version = "1.100"
 

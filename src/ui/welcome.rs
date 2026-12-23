@@ -10,6 +10,7 @@ use gpui_component::scroll::ScrollableElement as _;
 use gpui_component::{ActiveTheme as _, Icon, StyledExt as _, h_flex, v_flex};
 use gpui_kit_assets::IconName;
 
+use super::theme;
 use super::workspace::Workspace;
 use crate::core::i18n::{t, tf};
 use crate::core::settings::documents_dir;
@@ -32,6 +33,7 @@ fn icon(id: &str) -> IconName {
 impl Workspace {
     pub(super) fn render_welcome(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.theme().clone();
+        let recents = theme::heading(t("Recientes"), cx).px_2().pb_1();
         let selected = self.template;
         let location = documents_dir();
         let recent: Vec<_> = self.settings.recent.iter().take(8).cloned().collect();
@@ -50,9 +52,9 @@ impl Workspace {
                 .p_3()
                 .gap_3()
                 .items_start()
-                .rounded(px(8.))
+                .rounded(theme.radius_lg)
                 .border_1()
-                .border_color(if active { theme.primary } else { theme.border })
+                .border_color(if active { theme.primary } else { theme.sidebar_border })
                 .bg(if active { theme.primary.opacity(0.10) } else { theme.background })
                 .cursor_pointer()
                 .hover(|s| s.border_color(theme.primary.opacity(0.6)))
@@ -116,7 +118,7 @@ impl Workspace {
                 this.child(
                     v_flex()
                         .gap_1()
-                        .child(div().px_2().pb_1().text_xs().font_semibold().text_color(theme.muted_foreground).child(t("Recientes")))
+                        .child(recents)
                         .children(recent.into_iter().enumerate().map(|(ix, path)| {
                             let name = path.file_name().unwrap_or_default().to_string_lossy().into_owned();
                             let parent = short(path.parent().unwrap_or(&path));
@@ -125,7 +127,7 @@ impl Workspace {
                                 .gap_3()
                                 .px_2()
                                 .py(px(6.))
-                                .rounded(px(6.))
+                                .rounded(theme.radius)
                                 .cursor_pointer()
                                 .hover(|s| s.bg(theme.accent))
                                 .child(Icon::new(IconName::Folder).size_4().flex_none().text_color(theme.muted_foreground))
