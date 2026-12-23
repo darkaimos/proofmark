@@ -154,6 +154,7 @@ impl Workspace {
             add(IconName::RotateCcwClock, t("Versiones anteriores").into(), "historial recuperar deshacer history restore", group, None, Rc::new(|this, w, cx| this.show_past(w, cx)));
             let root = project.root.clone();
             add(IconName::FilePlus, t("Archivo nuevo").into(), "capitulo crear new", group, None, Rc::new(move |this, w, cx| this.new_file(root.clone(), w, cx)));
+            add(IconName::House, t("Volver al inicio").into(), "menu principal pantalla cerrar salir home start", group, None, Rc::new(|this, w, cx| this.new_document(w, cx)));
             let group = t("Ver");
             let files = if self.settings.show_files { t("Ocultar los archivos") } else { t("Mostrar los archivos") };
             add(IconName::PanelLeft, files.into(), "panel lateral sidebar", group, Some(Box::new(ToggleFiles)), Rc::new(|this, _, cx| this.toggle_files(cx)));
@@ -170,7 +171,7 @@ impl Workspace {
             }
         }
         let group = "Proofmark";
-        add(IconName::FilePlus, t("Documento nuevo").into(), "crear plantilla inicio volver menu principal home new", group, Some(Box::new(NewDocument)), Rc::new(|this, w, cx| this.new_document(w, cx)));
+        add(IconName::FilePlus, t("Documento nuevo").into(), "crear plantilla new", group, Some(Box::new(NewDocument)), Rc::new(|this, w, cx| this.new_document(w, cx)));
         add(IconName::FolderOpen, t("Abrir una carpeta…").into(), "proyecto open", group, Some(Box::new(OpenFolder)), Rc::new(|this, w, cx| this.open_folder(w, cx)));
         let here = self.project.as_ref().map(|p| p.root.clone());
         for path in self.settings.recent.iter().filter(|p| Some(*p) != here.as_ref()) {
