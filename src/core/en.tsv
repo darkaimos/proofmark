@@ -37,9 +37,6 @@ No se pudo copiar la imagen: {}	Couldn't copy the image: {}
 No se pudo pegar la imagen: {}	Couldn't paste the image: {}
 captura	screenshot
 Menú	Menu
-Automático	Automatic
-Manual	Manual
-Compilar solo al dejar de escribir	Compile by itself when you stop typing
 Parar	Stop
 Compilar	Compile
 Elegir automáticamente	Choose automatically
@@ -506,3 +503,9 @@ Referencia…	Reference…
 Sin revisar	Not checked
 Ver y recuperar versiones anteriores	See and restore previous versions
 Versiones	Versions
+Al dejar de escribir	When you stop typing
+Cuándo compilar	When to compile
+Guardado	Saved
+Guardando…	Saving…
+Sin guardar	Not saved
+Solo cuando yo lo pida	Only when I ask

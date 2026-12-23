@@ -24,7 +24,7 @@ use gpui_component::scroll::ScrollableElement as _;
 use gpui_component::spinner::Spinner;
 use gpui_component::{
     ActiveTheme as _, Disableable as _, Icon, Selectable as _, Sizable as _, StyledExt as _, TitleBar, WindowExt as _,
-    h_flex, h_resizable, resizable_panel, v_flex,
+    h_flex, h_resizable, resizable_panel, v_flex, v_resizable,
 };
 use gpui_kit_assets::IconName;
 
@@ -1538,8 +1538,15 @@ impl Workspace {
     fn render_title(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
         let weak = cx.entity().downgrade();
         let name = self.project.as_ref().map(|p| p.root.file_name().unwrap_or_default().to_string_lossy().into_owned());
-        let running = self.build.cancel.is_some();
-        let ready = self.engine.is_some() && self.project.is_some();
+        let saved = (!self.docs.is_empty()).then(|| {
+            if self.docs.iter().any(|d| d.conflict || d.save_error.is_some()) {
+                t("Sin guardar")
+            } else if self.docs.iter().any(|d| d.dirty) {
+                t("Guardando…")
+            } else {
+                t("Guardado")
+            }
+        });
         let close = cx.entity().downgrade();
 
         TitleBar::new()
@@ -1557,68 +1564,49 @@ impl Workspace {
                     .min_w_0()
                     .gap_2()
                     .child(
-                        Button::new("menu").ghost().small().icon(IconName::Menu).tooltip(t("Menú")).dropdown_menu(
-                            move |menu, window, cx| match weak.upgrade() {
-                                Some(this) => this.update(cx, |this, cx| this.main_menu(cx)).fill(menu, window, cx),
-                                None => menu,
-                            },
-                        ),
+                        // En Windows, lo que no tape la barra se toma como un sitio para mover la ventana
+                        // y los botones no reciben los clics.
+                        h_flex()
+                            .occlude()
+                            .flex_none()
+                            .gap_1()
+                            .child(
+                                Button::new("menu").ghost().small().icon(IconName::Menu).tooltip(t("Menú")).dropdown_menu(
+                                    move |menu, window, cx| match weak.upgrade() {
+                                        Some(this) => this.update(cx, |this, cx| this.main_menu(cx)).fill(menu, window, cx),
+                                        None => menu,
+                                    },
+                                ),
+                            )
+                            .when(self.project.is_some(), |this| {
+                                let (icon, tip) = if self.settings.show_files {
+                                    (IconName::PanelLeftClose, t("Ocultar los archivos"))
+                                } else {
+                                    (IconName::PanelLeftOpen, t("Mostrar los archivos"))
+                                };
+                                this.child(
+                                    Button::new("ver-archivos")
+                                        .ghost()
+                                        .small()
+                                        .icon(icon)
+                                        .tooltip_with_action(tip, &ToggleFiles, None)
+                                        .on_click(cx.listener(|this, _, _, cx| this.toggle_files(cx))),
+                                )
+                            }),
                     )
-                    .when(self.project.is_some(), |this| {
-                        let (icon, tip) = if self.settings.show_files {
-                            (IconName::PanelLeftClose, t("Ocultar los archivos"))
-                        } else {
-                            (IconName::PanelLeftOpen, t("Mostrar los archivos"))
-                        };
-                        this.child(
-                            Button::new("ver-archivos")
-                                .ghost()
-                                .small()
-                                .icon(icon)
-                                .tooltip_with_action(tip, &ToggleFiles, None)
-                                .on_click(cx.listener(|this, _, _, cx| this.toggle_files(cx))),
-                        )
-                    })
-                    .child(div().font_semibold().truncate().child(name.unwrap_or_else(|| "Proofmark".into()))),
+                    .child(div().font_semibold().truncate().child(name.unwrap_or_else(|| "Proofmark".into())))
+                    .children(saved.map(|text| {
+                        div().flex_none().text_xs().text_color(cx.theme().muted_foreground).child(text)
+                    })),
             )
             .when(self.project.is_some(), |this| {
                 this.child(
                     h_flex()
+                        .occlude()
+                        .flex_none()
                         .gap_2()
                         .pr_3()
-                        .child(
-                            Button::new("auto")
-                                .ghost()
-                                .small()
-                                .icon(if self.settings.auto_compile { IconName::Zap } else { IconName::ZapOff })
-                                .label(if self.settings.auto_compile { t("Automático") } else { t("Manual") })
-                                .tooltip(t("Compilar solo al dejar de escribir"))
-                                .on_click(cx.listener(|this, _, window, cx| {
-                                    this.settings.auto_compile = !this.settings.auto_compile;
-                                    this.settings.save();
-                                    if this.settings.auto_compile {
-                                        this.compile(window, cx);
-                                    }
-                                    cx.notify();
-                                })),
-                        )
-                        .child(if running {
-                            Button::new("parar")
-                                .small()
-                                .outline()
-                                .icon(IconName::Square)
-                                .label(t("Parar"))
-                                .on_click(cx.listener(|this, _, _, _| this.stop_build()))
-                        } else {
-                            Button::new("compilar")
-                                .small()
-                                .primary()
-                                .icon(IconName::Play)
-                                .label(t("Compilar"))
-                                .disabled(!ready)
-                                .tooltip_with_action(t("Compilar"), &Compile, None)
-                                .on_click(cx.listener(|this, _, window, cx| this.compile(window, cx)))
-                        })
+                        .child(self.compile_control(cx))
                         .child({
                             let (icon, tip) = if self.pdf_visible() {
                                 (IconName::PanelRightClose, t("Ocultar el PDF"))
@@ -1635,6 +1623,49 @@ impl Workspace {
                         }),
                 )
             })
+    }
+
+    /// Compilar o parar, y al lado si se hace solo. Con el modo automático casi no hace falta, y destaca menos.
+    fn compile_control(&self, cx: &Context<Self>) -> impl IntoElement + use<> {
+        let (auto, running) = (self.settings.auto_compile, self.build.cancel.is_some());
+        let ready = self.engine.is_some() && self.project.is_some();
+        let weak = cx.entity().downgrade();
+        let main = if running {
+            Button::new("parar")
+                .icon(IconName::Square)
+                .label(t("Parar"))
+                .on_click(cx.listener(|this, _, _, _| this.stop_build()))
+        } else {
+            Button::new("compilar")
+                .icon(IconName::Play)
+                .label(t("Compilar"))
+                .disabled(!ready)
+                .tooltip_with_action(t("Compilar"), &Compile, None)
+                .on_click(cx.listener(|this, _, window, cx| this.compile(window, cx)))
+        };
+        // Mismo ancho siempre: en automático cambia a menudo y lo de al lado bailaría.
+        let main = main.small().w(px(104.));
+        let more = Button::new("cuando").small().icon(IconName::ChevronDown).tooltip(t("Cuándo compilar"));
+        let (main, more) =
+            if auto || running { (main.outline(), more.outline()) } else { (main.primary(), more.primary()) };
+        h_flex().gap(px(2.)).child(main).child(more.dropdown_menu_with_anchor(Anchor::TopRight, move |menu, _, _| {
+            [(t("Al dejar de escribir"), true), (t("Solo cuando yo lo pida"), false)].into_iter().fold(
+                menu,
+                |menu, (label, choice)| {
+                    let weak = weak.clone();
+                    menu.item(PopupMenuItem::new(label).checked(choice == auto).on_click(move |_, window, cx| {
+                        let _ = weak.update(cx, |this, cx| {
+                            this.settings.auto_compile = choice;
+                            this.settings.save();
+                            if choice {
+                                this.compile(window, cx);
+                            }
+                            cx.notify();
+                        });
+                    }))
+                },
+            )
+        }))
     }
 
     fn main_menu(&self, cx: &Context<Self>) -> MainMenu {
@@ -1905,18 +1936,24 @@ impl Workspace {
             .id(("archivo", row))
             .w_full()
             .h(px(28.))
-            .pl(px(10. + 14. * entry.depth as f32))
+            .px(px(6.))
+            .child(
+        h_flex()
+            .size_full()
+            .rounded(px(6.))
+            .pl(px(8. + 14. * entry.depth as f32))
             .pr_2()
             .gap_2()
             .cursor_pointer()
             .text_sm()
             .when(selected, |this| this.bg(theme.accent).font_medium())
-            .hover(|s| s.bg(theme.accent))
+            .when(!selected, |this| this.hover(|s| s.bg(theme.accent.opacity(0.5))))
             .child(Icon::new(icon).size_4().flex_none().text_color(theme.muted_foreground))
             .child(div().flex_1().min_w_0().truncate().child(entry.name.clone()))
             .when(is_main, |this| {
                 this.child(div().flex_none().text_xs().text_color(theme.primary).child(t("principal")))
             })
+            )
             .on_click(cx.listener(move |this, _, window, cx| {
                 if is_dir {
                     if let Some(project) = &mut this.project {
@@ -1960,15 +1997,20 @@ impl Workspace {
             .id(("titulo", ix))
             .w_full()
             .h(px(26.))
-            .flex()
-            .items_center()
-            .pl(px(12. + 12. * heading.level as f32))
-            .pr_2()
-            .cursor_pointer()
-            .text_sm()
-            .text_color(if current { theme.primary } else { theme.foreground })
-            .hover(|s| s.bg(theme.accent))
-            .child(div().min_w_0().truncate().child(heading.title.clone()))
+            .px(px(6.))
+            .child(
+                h_flex()
+                    .size_full()
+                    .rounded(px(6.))
+                    .pl(px(8. + 12. * heading.level as f32))
+                    .pr_2()
+                    .cursor_pointer()
+                    .text_sm()
+                    .text_color(if current { theme.primary } else { theme.foreground })
+                    .when(current, |this| this.font_medium())
+                    .hover(|s| s.bg(theme.accent.opacity(0.5)))
+                    .child(div().min_w_0().truncate().child(heading.title.clone())),
+            )
             .on_click(cx.listener(move |this, _, window, cx| this.go_to(&file, line, window, cx)))
             .into_any_element()
             .into()
@@ -2016,12 +2058,13 @@ impl Workspace {
         .size_full()
         .track_scroll(&self.outline_scroll);
 
-        let title = |text: &'static str| div().text_sm().font_semibold().child(text);
-        v_flex()
+        let title = |text: &'static str| {
+            div().text_xs().font_semibold().text_color(theme.muted_foreground).child(text)
+        };
+        let files = v_flex()
             .size_full()
-            .bg(theme.sidebar)
             .child(
-                h_flex().h(px(38.)).flex_none().pl_3().pr_2().justify_between().child(title(t("Archivos"))).child(
+                h_flex().h(px(38.)).flex_none().pl(px(14.)).pr_2().justify_between().child(title(t("Archivos"))).child(
                     Button::new("archivo-nuevo").ghost().small().icon(IconName::FilePlus).tooltip(t("Archivo nuevo")).on_click(
                         cx.listener(|this, _, window, cx| {
                             if let Some(root) = this.project.as_ref().map(|p| p.root.clone()) {
@@ -2031,19 +2074,33 @@ impl Workspace {
                     ),
                 ),
             )
-            .child(div().relative().flex_1().min_h_0().child(files).vertical_scrollbar(&self.files_scroll))
-            .child(
-                h_flex().h(px(38.)).flex_none().px_3().border_t_1().border_color(theme.border).child(title(t("Esquema"))),
-            )
+            .child(div().relative().flex_1().min_h_0().child(files).vertical_scrollbar(&self.files_scroll));
+        let headings = v_flex()
+            .size_full()
+            .child(h_flex().h(px(38.)).flex_none().px(px(14.)).child(title(t("Esquema"))))
             .child(div().relative().flex_1().min_h_0().map(|this| {
                 if self.outline.is_empty() {
                     this.child(
-                        div().px_3().text_sm().text_color(theme.muted_foreground).child(t("Las secciones aparecerán aquí.")),
+                        div()
+                            .px(px(14.))
+                            .text_sm()
+                            .text_color(theme.muted_foreground)
+                            .child(t("Las secciones aparecerán aquí.")),
                     )
                 } else {
                     this.child(headings).vertical_scrollbar(&self.outline_scroll)
                 }
-            }))
+            }));
+        // Los archivos ocupan lo que necesitan y el resto es para el esquema; se puede arrastrar.
+        let wanted = px((46. + 28. * shown as f32).clamp(150., 320.));
+        div()
+            .size_full()
+            .bg(theme.sidebar)
+            .child(
+                v_resizable("lateral")
+                    .child(resizable_panel().size(wanted).size_range(px(90.)..Pixels::MAX).child(files))
+                    .child(resizable_panel().size_range(px(90.)..Pixels::MAX).child(headings)),
+            )
             .into_any_element()
     }
 
@@ -2103,6 +2160,8 @@ impl Workspace {
                         let paths = paths.paths().to_vec();
                         this.insert_images(&paths, window, cx);
                     }))
+                    // Sin el PDF al lado, líneas de una anchura cómoda y en el centro.
+                    .when(!self.pdf_visible(), |this| this.w_full().max_w(px(1000.)).mx_auto())
                     .child(
                         Editor::new(&doc.state)
                             .h(relative(1.))
@@ -2157,17 +2216,19 @@ impl Workspace {
             .size_full()
             .bg(theme.background)
             .child(toolbar)
-            .child(
-                h_flex()
-                    .id("pestanas")
-                    .h(px(34.))
-                    .flex_none()
-                    .overflow_x_scroll()
-                    .bg(theme.tab_bar)
-                    .border_b_1()
-                    .border_color(theme.border)
-                    .children(tabs),
-            )
+            .when(self.docs.len() > 1, |this| {
+                this.child(
+                    h_flex()
+                        .id("pestanas")
+                        .h(px(34.))
+                        .flex_none()
+                        .overflow_x_scroll()
+                        .bg(theme.tab_bar)
+                        .border_b_1()
+                        .border_color(theme.border)
+                        .children(tabs),
+                )
+            })
             .children(conflict)
             .children(self.docs.get(self.active).and_then(|d| d.save_error.clone()).map(|error| {
                 div()
@@ -2502,7 +2563,6 @@ impl Workspace {
             .child(self.spelling_menu(cx))
             .child(plural(self.words, "{} palabra", "{} palabras"))
             .when_some(cursor, |this, c| this.child(tf("Línea {}, columna {}", &[&(c.line + 1), &(c.character + 1)])))
-            .when_some(self.engine.as_ref(), |this, engine| this.child(engine.name()))
     }
 }
 
@@ -2536,11 +2596,11 @@ impl MainMenu {
         let (language, languages) = (self.language, self.languages);
         let (export_off, reveal_off) = (self.export.is_none(), self.reveal.is_none());
         let nothing: Click = Rc::new(|_, _, _| {});
-        menu.item(item(t("Documento nuevo"), self.new).icon(IconName::FilePlus))
-            .item(item(t("Abrir una carpeta…"), self.open).icon(IconName::FolderOpen))
+        menu.item(item(t("Documento nuevo"), self.new).icon(IconName::FilePlus).action(Box::new(NewDocument)))
+            .item(item(t("Abrir una carpeta…"), self.open).icon(IconName::FolderOpen).action(Box::new(OpenFolder)))
             .item(item(t("Mostrar la carpeta"), self.reveal.unwrap_or_else(|| nothing.clone())).disabled(reveal_off))
             .separator()
-            .item(item(t("Exportar PDF…"), self.export.unwrap_or(nothing)).icon(IconName::Download).disabled(export_off))
+            .item(item(t("Exportar PDF…"), self.export.unwrap_or(nothing)).icon(IconName::Download).action(Box::new(ExportPdf)).disabled(export_off))
             .separator()
             .item(item(t("Tema oscuro"), self.dark.1).checked(self.dark.0))
             .item(item(t("Ajustar líneas largas"), self.wrap.1).checked(self.wrap.0))

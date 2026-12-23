@@ -34,7 +34,13 @@ impl Workspace {
         let theme = cx.theme().clone();
         let selected = self.template;
         let location = documents_dir();
-        let recent = self.settings.recent.clone();
+        let recent: Vec<_> = self.settings.recent.iter().take(8).cloned().collect();
+        let home = dirs::home_dir();
+        // «Documents\\Tinta» dice lo mismo que la ruta entera.
+        let short = |path: &std::path::Path| {
+            let inside = home.as_deref().and_then(|home| path.strip_prefix(home).ok()).filter(|p| !p.as_os_str().is_empty());
+            inside.unwrap_or(path).display().to_string()
+        };
 
         let cards = TEMPLATES.iter().enumerate().map(|(ix, template)| {
             let active = ix == selected;
@@ -91,11 +97,12 @@ impl Workspace {
                 div()
                     .text_sm()
                     .text_color(theme.muted_foreground)
-                    .child(tf("Se guarda en {}", &[&location.display()])),
+                    .child(tf("Se guarda en {}", &[&short(&location)])),
             );
 
+        let returning = !recent.is_empty();
         let side = v_flex()
-            .w(px(280.))
+            .w(px(260.))
             .flex_none()
             .gap_4()
             .child(
@@ -105,23 +112,30 @@ impl Workspace {
                     .label(t("Abrir una carpeta"))
                     .on_click(cx.listener(|this, _, window, cx| this.open_folder(window, cx))),
             )
-            .when(!recent.is_empty(), |this| {
+            .when(returning, |this| {
                 this.child(
                     v_flex()
                         .gap_1()
-                        .child(div().px_2().pb_1().font_semibold().child(t("Recientes")))
+                        .child(div().px_2().pb_1().text_xs().font_semibold().text_color(theme.muted_foreground).child(t("Recientes")))
                         .children(recent.into_iter().enumerate().map(|(ix, path)| {
                             let name = path.file_name().unwrap_or_default().to_string_lossy().into_owned();
-                            let parent = path.parent().unwrap_or(&path).display().to_string();
-                            v_flex()
+                            let parent = short(path.parent().unwrap_or(&path));
+                            h_flex()
                                 .id(("reciente", ix))
+                                .gap_3()
                                 .px_2()
                                 .py(px(6.))
                                 .rounded(px(6.))
                                 .cursor_pointer()
                                 .hover(|s| s.bg(theme.accent))
-                                .child(div().truncate().child(name))
-                                .child(div().truncate().text_xs().text_color(theme.muted_foreground).child(parent))
+                                .child(Icon::new(IconName::Folder).size_4().flex_none().text_color(theme.muted_foreground))
+                                .child(
+                                    v_flex()
+                                        .flex_1()
+                                        .min_w_0()
+                                        .child(div().truncate().text_sm().child(name))
+                                        .child(div().truncate().text_xs().text_color(theme.muted_foreground).child(parent)),
+                                )
                                 .on_click(cx.listener(move |this, _, window, cx| {
                                     this.open_project(&path, window, cx);
                                 }))
@@ -138,31 +152,28 @@ impl Workspace {
                     this.open_project(&path, window, cx);
                 }
             })).flex_1().min_h_0().overflow_y_scrollbar().child(
-            h_flex().w_full().justify_center().items_start().px(px(40.)).py(px(48.)).child(
-                h_flex()
-                    .flex_wrap()
-                    .items_start()
-                    .gap(px(48.))
+            h_flex().w_full().justify_center().items_start().px(px(40.)).py(px(36.)).child({
+                let new = v_flex()
+                    .w(px(612.))
+                    .gap_5()
                     .child(
-                        v_flex()
-                            .w(px(612.))
-                            .gap_6()
-                            .child(
-                                v_flex()
-                                    .gap_1()
-                                    .child(img(logo).size(px(56.)).mb_3())
-                                    .child(div().text_2xl().font_semibold().child(t("¿Qué vas a escribir?")))
-                                    .child(
-                                        div()
-                                            .text_color(theme.muted_foreground)
-                                            .child(t("Elige una plantilla. Todo se puede cambiar después.")),
-                                    ),
-                            )
-                            .child(h_flex().flex_wrap().items_stretch().gap_3().children(cards))
-                            .child(create),
+                        h_flex().gap_4().child(img(logo).size(px(48.)).flex_none()).child(
+                            v_flex()
+                                .child(div().text_2xl().font_semibold().child(t("¿Qué vas a escribir?")))
+                                .child(
+                                    div()
+                                        .text_sm()
+                                        .text_color(theme.muted_foreground)
+                                        .child(t("Elige una plantilla. Todo se puede cambiar después.")),
+                                ),
+                        ),
                     )
-                    .child(side),
-            ),
+                    .child(h_flex().flex_wrap().items_stretch().gap_3().children(cards))
+                    .child(create);
+                // Quien ya tiene documentos casi siempre viene a seguir con uno.
+                let row = h_flex().flex_wrap().items_start().gap(px(56.));
+                if returning { row.child(side).child(new) } else { row.child(new).child(side) }
+            }),
         )
     }
 }
