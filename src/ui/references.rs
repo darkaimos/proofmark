@@ -288,6 +288,7 @@ impl Workspace {
             });
         }
         self.rescan(cx);
+        self.back_to_editor(window, cx);
         Ok(())
     }
 }

@@ -126,8 +126,6 @@ Abrir una carpeta	Open a folder
 Recientes	Recent
 ¿Qué vas a escribir?	What are you going to write?
 Elige una plantilla. Todo se puede cambiar después.	Pick a template. You can change everything later.
-Columna {}	Column {}
-dato	data
 imagenes	images
 LaTeX no conoce {}. Revisa si está bien escrito o si falta cargar un paquete con \usepackage.	LaTeX doesn't know {}. Check the spelling, or whether a package is missing from \usepackage.
 Hay una orden que LaTeX no conoce: revisa si está bien escrita o si falta un paquete.	There's a command LaTeX doesn't know: check the spelling, or whether a package is missing.
@@ -525,3 +523,41 @@ No hay nada con ese nombre.	Nothing with that name.
 Ver	View
 Ver esta línea en el PDF	Show this line in the PDF
 Volver al inicio	Back to start
+El ZIP es demasiado grande.	The ZIP is too large.
+El ZIP está dañado o tiene contraseña.	The ZIP is damaged or has a password.
+En ese ZIP no hay ningún documento de LaTeX.	There is no LaTeX document in that ZIP.
+Esta tabla usa opciones que el editor no conoce (celdas combinadas, líneas sueltas, comentarios…). Edítala en el código para no perderlas.	This table uses options the editor does not know (merged cells, single lines, comments…). Edit it in the code so they are not lost.
+No se pudo abrir el ZIP.	The ZIP could not be opened.
+Añadir una columna a la derecha	Add a column to the right
+Añadir una fila debajo	Add a row below
+Cabecera	Header
+Columna	Column
+Columna a la derecha	Align column right
+Columna a la izquierda	Align column left
+Columna centrada	Centre column
+Cuadrícula	Grid
+De Overleaf, Prism u otro editor	From Overleaf, Prism or another editor
+Editar la tabla	Edit table
+El archivo de la tabla ya no está abierto.	The file with the table is no longer open.
+Fila	Row
+Guardar cambios	Save changes
+Importado. Está en tu carpeta de Proofmark.	Imported. It is in your Proofmark folder.
+Importados {} proyectos. Los tienes en «Recientes».	{} projects imported. You will find them under “Recent”.
+Importando el ZIP…	Importing the ZIP…
+Importar	Import
+Importar un ZIP	Import a ZIP
+Importar un ZIP…	Import a ZIP…
+La tabla está vacía. Escribe algo o pega unas celdas.	The table is empty. Type something or paste some cells.
+La tabla ha cambiado en el documento mientras la editabas. Cierra y vuelve a abrirla.	The table changed in the document while you were editing it. Close and open it again.
+Líneas finas	Thin lines
+Pon el cursor dentro de una tabla para editarla.	Put the cursor inside a table to edit it.
+Puedes pegar celdas de Excel, LibreOffice o Google Sheets. Tab pasa a la siguiente e Intro baja.	You can paste cells from Excel, LibreOffice or Google Sheets. Tab goes to the next one and Enter goes down.
+Quitar columna	Remove column
+Quitar fila	Remove row
+Qué muestra la tabla	What the table shows
+Separa la primera fila con una línea	Separates the first row with a line
+Sin líneas	No lines
+Tabla nueva	New table
+Texto largo: reparte la columna en varias líneas para que quepa en la página	Long text: wraps the column over several lines so it fits the page
+Título de la tabla	Table title
+{} × {}	{} × {}

@@ -24,6 +24,9 @@ Built in Rust with [GPUI](https://crates.io/crates/gpui).
 - **PDF links**: the table of contents, citations and web addresses are clickable, with a button to go back.
 - **Multi-file projects** in ordinary folders that any other editor can open.
 - **English and Spanish**, in Menu → Idioma / Language. It follows your system by default.
+- **Table editor** like a spreadsheet. Paste cells from Excel into the document and it opens by itself; it also edits
+  existing tables, with a right-click.
+- **Imports ZIP files** from Overleaf, Prism and other editors, even with several projects inside.
 - **Action finder** (`Ctrl+K`): insert things, open files, jump to a section or change theme from the keyboard.
 - **Room to write**: hide the files (`Ctrl+Shift+A`) or the PDF (`Ctrl+Shift+P`).
 - **Four themes**: dark, light, *Console* (tiled panels, inspired by Hyprland desktops such as Omarchy) and *Neon*

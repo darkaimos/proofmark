@@ -6,6 +6,7 @@ mod logo;
 mod palette;
 mod past;
 mod references;
+mod table_editor;
 mod theme;
 mod viewer;
 mod welcome;
@@ -25,7 +26,7 @@ actions!(
     proofmark,
     [
         Compile, Save, NewDocument, OpenFolder, ExportPdf, CloseTab, NextTab, ShowInPdf, ToggleFiles, TogglePdf, FindAction,
-        PaletteUp, PaletteDown, PaletteClose, Bold, Italic, InlineMath,
+        TableAccept, TableNext, TablePrevious, TableUp, TableDown, TablePaste, EditTable, PaletteUp, PaletteDown, PaletteClose, Bold, Italic, InlineMath,
         ZoomIn, ZoomOut, Quit
     ]
 );
@@ -116,6 +117,13 @@ fn bind_keys(cx: &mut App) {
         KeyBinding::new(main!("j"), ShowInPdf, None),
         KeyBinding::new(main!("k"), FindAction, None),
         KeyBinding::new(main!("k"), FindAction, input),
+        KeyBinding::new(main!("enter"), TableAccept, Some("Tabla > Input")),
+        KeyBinding::new("tab", TableNext, Some("Tabla > Input")),
+        KeyBinding::new("shift-tab", TablePrevious, Some("Tabla > Input")),
+        KeyBinding::new("up", TableUp, Some("Tabla > Input")),
+        KeyBinding::new("down", TableDown, Some("Tabla > Input")),
+        KeyBinding::new(main!("v"), TablePaste, Some("Tabla > Input")),
+        KeyBinding::new("shift-insert", TablePaste, Some("Tabla > Input")),
         KeyBinding::new("up", PaletteUp, Some("Buscador > Input")),
         KeyBinding::new("down", PaletteDown, Some("Buscador > Input")),
         KeyBinding::new("escape", PaletteClose, Some("Buscador > Input")),

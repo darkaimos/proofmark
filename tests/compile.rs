@@ -245,3 +245,45 @@ fn links_and_references_work() {
         assert!(last.iter().any(|l| l.target == Target::Web("https://example.org/b_c?d=1&e=%20".into())), "{package}: {last:?}");
     }
 }
+
+/// Todas las formas de tabla del editor compilan sin avisos, con cualquier cosa escrita en las celdas.
+#[test]
+#[ignore]
+fn edited_tables_compile() {
+    use proofmark::core::project::package_insertion;
+    use proofmark::core::table::{Style, Table};
+    let dir = temp();
+    let folder = dir.path().join("tablas");
+    std::fs::create_dir_all(&folder).unwrap();
+    let mut body = String::new();
+    for style in [Style::Book, Style::Grid, Style::Plain] {
+        for long in ["l", "X"] {
+            let mut table = Table::new(3, 3);
+            let long_text = "Un texto bastante largo que no cabe en una sola línea de la página si no se reparte entre varias.";
+            let cells = [["Nombre & más", "50 %", "a_b"], ["$x^2$ y 5 $", "{", "\\textbf{sí}"], [long_text, "fin\\", "C:\\\\x ^ ~"]];
+            for (r, row) in cells.iter().enumerate() {
+                for (c, cell) in row.iter().enumerate() {
+                    table.cells[r][c] = if long == "l" && *cell == long_text { "corto".into() } else { cell.to_string() };
+                }
+            }
+            table.cells[1][0] = "$x^2$ y 5 \\$".into();
+            table.aligns[0] = long.into();
+            table.style = style;
+            body += &format!("{}\n\n", table.write_float("Ventas & gastos 100 %"));
+        }
+    }
+    let mut text = format!("\\documentclass{{article}}\n\\begin{{document}}\n{body}\\end{{document}}\n");
+    for package in ["booktabs", "tabularx", "caption"] {
+        let (at, line) = package_insertion(&text, package).unwrap();
+        text.insert_str(at, &line);
+    }
+    // Las seis comparten título, y con él la etiqueta.
+    let mut n = 0;
+    while let Some(at) = text.find("tab:ventas") {
+        n += 1;
+        text.replace_range(at..at + 10, &format!("tab:{n}"));
+    }
+    std::fs::write(folder.join("main.tex"), &text).unwrap();
+    let out = build(&folder);
+    assert!(out.ok && out.issues.is_empty(), "{:#?}\n{text}", out.issues);
+}

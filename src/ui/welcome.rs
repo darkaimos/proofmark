@@ -110,6 +110,14 @@ impl Workspace {
                     .label(t("Abrir una carpeta"))
                     .on_click(cx.listener(|this, _, window, cx| this.open_folder(window, cx))),
             )
+            .child(
+                Button::new("importar")
+                    .outline()
+                    .icon(IconName::FileArchive)
+                    .label(t("Importar un ZIP"))
+                    .tooltip(t("De Overleaf, Prism u otro editor"))
+                    .on_click(cx.listener(|this, _, window, cx| this.pick_zip(window, cx))),
+            )
             .when(returning, |this| {
                 this.child(
                     v_flex()
@@ -147,7 +155,11 @@ impl Workspace {
             // Soltar una carpeta o un .tex lo abre.
             .on_drop(cx.listener(|this, paths: &ExternalPaths, window, cx| {
                 if let Some(path) = paths.paths().first().cloned() {
-                    this.open_project(&path, window, cx);
+                    if path.extension().is_some_and(|e| e.eq_ignore_ascii_case("zip")) {
+                        this.import_zip(&path, window, cx);
+                    } else {
+                        this.open_project(&path, window, cx);
+                    }
                 }
             })).flex_1().min_h_0().overflow_y_scrollbar().child(
             h_flex().w_full().justify_center().items_start().px(px(40.)).py(px(36.)).child({

@@ -16,6 +16,7 @@ use crate::core::i18n::t;
 use crate::core::palette::score;
 use crate::core::project::{self, FileKind};
 use crate::core::settings::ThemeChoice;
+use crate::core::table::Table;
 
 type Run = Rc<dyn Fn(&mut Workspace, &mut Window, &mut Context<Workspace>)>;
 
@@ -58,7 +59,7 @@ impl Workspace {
             }
             _ => {}
         });
-        let entries = self.palette_entries();
+        let entries = self.palette_entries(cx);
         self.palette = Some(Palette {
             input,
             entries,
@@ -111,7 +112,7 @@ impl Workspace {
         run(self, window, cx);
     }
 
-    fn palette_entries(&self) -> Vec<Entry> {
+    fn palette_entries(&self, cx: &App) -> Vec<Entry> {
         let mut out: Vec<Entry> = Vec::new();
         let mut add = |icon, label: SharedString, extra, group, key: Option<Box<dyn Action>>, run: Run| {
             out.push(Entry { icon, label, extra, group, key, run });
@@ -131,7 +132,10 @@ impl Workspace {
             add(IconName::Heading1, t("Sección").into(), "titulo section heading", group, None, block("\\section{|}"));
             add(IconName::Heading2, t("Subsección").into(), "titulo subsection heading", group, None, block("\\subsection{|}"));
             add(IconName::Image, t("Imagen").into(), "foto figura picture", group, None, Rc::new(|this, w, cx| this.pick_image(w, cx)));
-            add(IconName::Table, t("Tabla").into(), "cuadro", group, None, Rc::new(|this, w, cx| this.insert_table(3, 3, w, cx)));
+            add(IconName::Table, t("Tabla").into(), "cuadro excel", group, None, Rc::new(|this, w, cx| this.new_table(Table::new(4, 3), w, cx)));
+            if self.in_table(cx) {
+                add(IconName::Table, t("Editar la tabla").into(), "cambiar filas columnas", group, None, Rc::new(|this, w, cx| this.edit_table(w, cx)));
+            };
             add(IconName::List, t("Lista").into(), "puntos itemize bullets", group, None, list("itemize"));
             add(IconName::ListOrdered, t("Lista numerada").into(), "enumerate", group, None, list("enumerate"));
             add(IconName::BookPlus, t("Referencia…").into(), "cita bibliografia doi isbn cite", group, None, Rc::new(|this, w, cx| this.ask_reference(w, cx)));
@@ -173,6 +177,7 @@ impl Workspace {
         let group = "Proofmark";
         add(IconName::FilePlus, t("Documento nuevo").into(), "crear plantilla new", group, Some(Box::new(NewDocument)), Rc::new(|this, w, cx| this.new_document(w, cx)));
         add(IconName::FolderOpen, t("Abrir una carpeta…").into(), "proyecto open", group, Some(Box::new(OpenFolder)), Rc::new(|this, w, cx| this.open_folder(w, cx)));
+        add(IconName::FileArchive, t("Importar un ZIP…").into(), "overleaf prism abrir import", group, None, Rc::new(|this, w, cx| this.pick_zip(w, cx)));
         let here = self.project.as_ref().map(|p| p.root.clone());
         for path in self.settings.recent.iter().filter(|p| Some(*p) != here.as_ref()) {
             let (path, name) = (path.clone(), path.file_name().unwrap_or_default().to_string_lossy().into_owned());

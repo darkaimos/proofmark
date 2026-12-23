@@ -24,6 +24,9 @@ Hecho en Rust con [GPUI](https://crates.io/crates/gpui).
 - **PDF con enlaces**: el índice, las citas y las webs se pueden pulsar, y hay un botón para volver.
 - **Proyectos de varios archivos** en carpetas normales, compatibles con cualquier otro editor.
 - **Español e inglés**, en Menú → Idioma / Language. Por defecto usa el del sistema.
+- **Editor de tablas** como una hoja de cálculo. Pega celdas de Excel en el documento y se abre solo; también edita
+  las tablas que ya había, con el botón derecho.
+- **Importa los ZIP** de Overleaf, Prism y otros editores, aunque traigan varios proyectos.
 - **Buscador de acciones** (`Ctrl+K`): insertar, abrir archivos, ir a una sección o cambiar de tema sin soltar el teclado.
 - **Sitio para escribir**: los archivos y el PDF se ocultan con un botón.
 - **Cuatro temas**: oscuro, claro, *Consola* (paneles en mosaico, inspirado en los escritorios Hyprland como Omarchy)

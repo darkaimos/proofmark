@@ -2,7 +2,6 @@
 
 use std::ops::Range;
 
-use crate::core::i18n::{t, tf};
 use crate::core::outline::strip_comment;
 
 #[derive(Clone, Debug)]
@@ -17,7 +16,7 @@ pub enum Snippet {
 
 /// Si la selección queda fuera del cuerpo del documento, el final de este. Los capítulos no tienen «fuera».
 pub fn inside_body(text: &str, selection: Range<usize>) -> Range<usize> {
-    let find = |needle: &str| {
+    let find = |needle: &str| -> Option<usize> {
         let mut at = 0;
         text.split_inclusive('\n').find_map(|line| {
             let here = strip_comment(line).find(needle).map(|i| at + i);
@@ -27,7 +26,13 @@ pub fn inside_body(text: &str, selection: Range<usize>) -> Range<usize> {
     };
     let begin = find("\\begin{document}").map_or(0, |i| i + "\\begin{document}".len());
     let end = find("\\end{document}").unwrap_or(text.len());
-    if selection.start >= begin && selection.end <= end || end < begin { selection } else { end..end }
+    if selection.start >= begin && selection.end <= end || end < begin {
+        return selection;
+    }
+    // Lo último del cuerpo suele ser la bibliografía, y nada va detrás.
+    let last = ["\\bibliographystyle{", "\\bibliography{", "\\printbibliography"].into_iter().filter_map(find);
+    let place = last.filter(|i| (begin..end).contains(i)).min().unwrap_or(end);
+    place..place
 }
 
 /// Devuelve qué trozo del texto sustituir, por qué, y la selección resultante.
@@ -119,22 +124,6 @@ fn block(text: &str, selection: Range<usize>, body: &str, selected: &str) -> (Ra
         out.push_str(&indent);
     }
     (selection, out, start..end)
-}
-
-pub fn table(rows: usize, columns: usize) -> String {
-    let spec = format!("l{}", "r".repeat(columns.saturating_sub(1)));
-    let line = |cell: &dyn Fn(usize) -> String| {
-        let cells: Vec<String> = (0..columns).map(cell).collect();
-        format!("    {} \\\\\n", cells.join(" & "))
-    };
-    let mut body = line(&|c| tf("Columna {}", &[&(c + 1)]));
-    body.push_str("    \\midrule\n");
-    for _ in 1..rows.max(2) {
-        body.push_str(&line(&|_| t("dato").to_string()));
-    }
-    format!(
-        "\\begin{{table}}[htbp]\n  \\centering\n  \\caption{{|}}\n  \\label{{tab:}}\n  \\begin{{tabular}}{{{spec}}}\n    \\toprule\n{body}    \\bottomrule\n  \\end{{tabular}}\n\\end{{table}}"
-    )
 }
 
 pub fn figure(path: &str) -> String {
@@ -263,13 +252,6 @@ mod tests {
     }
 
     #[test]
-    fn table_has_the_requested_shape() {
-        let t = table(3, 4);
-        assert!(t.contains("{lrrr}"));
-        assert_eq!(t.matches("\\\\\n").count(), 3);
-    }
-
-    #[test]
     fn blocks_go_inside_the_document() {
         let text = "\\documentclass{article}\n\\begin{document}\nHola\n% \\end{document}\n\\end{document}\n";
         let end = text.rfind("\\end{document}").unwrap();
@@ -278,5 +260,7 @@ mod tests {
         let hello = text.find("Hola").unwrap();
         assert_eq!(inside_body(text, hello..hello + 4), hello..hello + 4);
         assert_eq!(inside_body("\\chapter{a}\n", 0..0), 0..0);
+        let text = "\\begin{document}\nHola\n\\bibliographystyle{plain}\n\\bibliography{a}\n\\end{document}\n";
+        assert_eq!(inside_body(text, 0..0).start, text.find("\\bibliographystyle").unwrap());
     }
 }

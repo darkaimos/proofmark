@@ -46,8 +46,9 @@ use crate::core::pdf::Document;
 use crate::core::project::{self, Entry, FileKind};
 use crate::core::settings::{Settings, ThemeChoice, documents_dir};
 use crate::core::spell::{self, SpellChoice, Speller};
+use crate::core::table::{self, Table};
 use crate::core::templates::TEMPLATES;
-use crate::core::{install, synctex::SyncTex};
+use crate::core::{import, install, synctex::SyncTex};
 
 const AUTOSAVE: Duration = Duration::from_millis(500);
 const SPELL: Duration = Duration::from_millis(450);
@@ -243,7 +244,12 @@ impl Workspace {
         };
         this.watch_disk(window, cx);
         if let Some(path) = open {
-            this.open_project(&path, window, cx);
+            if path.extension().is_some_and(|e| e.eq_ignore_ascii_case("zip")) {
+                // La ventana todavía se está creando.
+                cx.defer_in(window, move |this, window, cx| this.import_zip(&path, window, cx));
+            } else {
+                this.open_project(&path, window, cx);
+            }
         }
         this
     }
@@ -347,6 +353,50 @@ impl Workspace {
                 }
                 Ok(Err(error)) => this.error(tf("No se pudo abrir el selector: {}", &[&error]), window, cx),
                 _ => {}
+            });
+        })
+        .detach();
+    }
+
+    pub(super) fn pick_zip(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let answer = cx.prompt_for_paths(PathPromptOptions {
+            files: true,
+            directories: false,
+            multiple: false,
+            prompt: (!cfg!(windows)).then(|| t("Importar").into()),
+        });
+        cx.spawn_in(window, async move |this, cx| {
+            if let Ok(Ok(Some(paths))) = answer.await {
+                if let Some(path) = paths.first() {
+                    let _ = this.update_in(cx, |this, window, cx| this.import_zip(path, window, cx));
+                }
+            }
+        })
+        .detach();
+    }
+
+    /// Lo descomprime en Documentos/Proofmark y abre el proyecto; si traía varios, el resto queda en «Recientes».
+    pub(super) fn import_zip(&mut self, file: &Path, window: &mut Window, cx: &mut Context<Self>) {
+        let (file, folder) = (file.to_path_buf(), documents_dir());
+        window.push_notification(Notification::info(t("Importando el ZIP…")), cx);
+        let work = cx.background_executor().spawn(async move { import::unzip(&file, &folder) });
+        cx.spawn_in(window, async move |this, cx| {
+            let result = work.await;
+            let _ = this.update_in(cx, |this, window, cx| match result {
+                Ok(folders) => {
+                    for folder in folders.iter().skip(1).rev() {
+                        this.settings.remember(folder);
+                    }
+                    if let Some(first) = folders.first() {
+                        this.open_project(first, window, cx);
+                    }
+                    let text = match folders.len() {
+                        1 => t("Importado. Está en tu carpeta de Proofmark.").to_string(),
+                        n => tf("Importados {} proyectos. Los tienes en «Recientes».", &[&n]),
+                    };
+                    window.push_notification(Notification::success(text), cx);
+                }
+                Err(error) => this.error(error.to_string(), window, cx),
             });
         })
         .detach();
@@ -755,6 +805,14 @@ impl Workspace {
         self.words = words;
         self.refresh_spelling(cx);
         cx.notify();
+    }
+
+    /// Al cerrarse un diálogo, el teclado vuelve al texto y no al último botón.
+    pub(super) fn back_to_editor(&self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(state) = self.docs.get(self.active).map(|d| d.state.clone()) else { return };
+        window.defer(cx, move |window, cx| {
+            window.defer(cx, move |window, cx| state.update(cx, |state, cx| state.focus(window, cx)));
+        });
     }
 
     pub(super) fn text_of(&self, path: &Path, cx: &App) -> Option<String> {
@@ -1447,13 +1505,6 @@ impl Workspace {
         project::write_atomic(file, text.as_bytes()).map_err(|e| e.to_string())
     }
 
-    pub(super) fn insert_table(&mut self, rows: usize, columns: usize, window: &mut Window, cx: &mut Context<Self>) {
-        self.need_package("booktabs", window, cx);
-        // Sin él, el título queda pegado a la primera línea de la tabla.
-        self.need_package("caption", window, cx);
-        self.insert(Snippet::Block(insert::table(rows, columns)), window, cx);
-    }
-
     pub(super) fn pick_image(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let answer = cx.prompt_for_paths(PathPromptOptions {
             files: true,
@@ -1495,6 +1546,14 @@ impl Workspace {
 
     /// Pegar una captura de pantalla la guarda en el proyecto y la coloca.
     fn paste(&mut self, item: &ClipboardItem, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        // Excel copia las celdas como texto y además como foto: interesa la tabla.
+        let tex = self.docs.get(self.active).is_some_and(|d| project::kind(&d.path) == FileKind::Tex);
+        if let Some(text) = item.text().filter(|text| tex && table::looks_like_sheet(text)) {
+            let mut table = Table::new(1, 1);
+            table.fill(0, 0, &table::from_sheet(&text));
+            self.new_table(table, window, cx);
+            return true;
+        }
         for entry in item.entries() {
             match entry {
                 ClipboardEntry::Image(image) => {
@@ -1730,6 +1789,7 @@ impl Workspace {
         MainMenu {
             new: act(|this, window, cx| this.new_document(window, cx)),
             open: act(|this, window, cx| this.open_folder(window, cx)),
+            import: act(|this, window, cx| this.pick_zip(window, cx)),
             export: self.build.pdf.is_some().then(|| act(|this, window, cx| this.export(window, cx))),
             reveal: self.project.is_some().then(|| {
                 act(|this, _, cx| {
@@ -1830,8 +1890,18 @@ impl Workspace {
                 } else {
                     tf("{} filas × {} columnas", &[&hover_rows, &hover_columns])
                 };
+                let here = weak.upgrade().is_some_and(|this| this.read(cx).in_table(cx));
+                let (edit, close) = (weak.clone(), popover.clone());
                 v_flex()
                     .gap_2()
+                    .when(here, |this| {
+                        this.child(Button::new("editar-tabla").small().primary().label(t("Editar la tabla")).on_click(
+                            move |_, window, cx| {
+                                close.update(cx, |popover, cx| popover.dismiss(window, cx));
+                                let _ = edit.update(cx, |this, cx| this.edit_table(window, cx));
+                            },
+                        ))
+                    })
                     .child(div().text_sm().child(text))
                     .child(v_flex().gap_1().children((1..=6usize).map(|row| {
                         let (weak, theme, popover) = (weak.clone(), theme.clone(), popover.clone());
@@ -1857,7 +1927,7 @@ impl Workspace {
                                     popover.update(cx, |popover, cx| popover.dismiss(window, cx));
                                     let _ = click.update(cx, |this, cx| {
                                         this.table_size = (0, 0);
-                                        this.insert_table(row, column, window, cx);
+                                        this.new_table(Table::new(row, column), window, cx);
                                     });
                                 })
                         }))
@@ -2636,6 +2706,7 @@ type Click = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 struct MainMenu {
     new: Click,
     open: Click,
+    import: Click,
     export: Option<Click>,
     reveal: Option<Click>,
     theme: ThemeChoice,
@@ -2659,6 +2730,7 @@ impl MainMenu {
         let nothing: Click = Rc::new(|_, _, _| {});
         menu.item(item(t("Documento nuevo"), self.new).icon(IconName::FilePlus).action(Box::new(NewDocument)))
             .item(item(t("Abrir una carpeta…"), self.open).icon(IconName::FolderOpen).action(Box::new(OpenFolder)))
+            .item(item(t("Importar un ZIP…"), self.import).icon(IconName::FileArchive))
             .item(item(t("Mostrar la carpeta"), self.reveal.unwrap_or_else(|| nothing.clone())).disabled(reveal_off))
             .separator()
             .item(item(t("Exportar PDF…"), self.export.unwrap_or(nothing)).icon(IconName::Download).action(Box::new(ExportPdf)).disabled(export_off))
@@ -2709,6 +2781,9 @@ fn editor_menu(mut menu: NativeMenu, state: &Entity<EditorState>, cx: &App) -> N
             menu = menu.menu(guess.clone(), Box::new(CorrectSpelling { replacement: guess }));
         }
         menu = menu.separator().menu(t("Añadir al diccionario"), Box::new(LearnSpelling)).separator();
+    }
+    if table::at(&state.value(), state.context_menu_offset().unwrap_or(state.cursor())).is_some() {
+        menu = menu.menu(t("Editar la tabla"), Box::new(EditTable)).separator();
     }
     let nothing = state.selected_range().is_empty();
     menu.menu_with_disabled(t("Cortar"), nothing, Box::new(Cut))
@@ -2791,6 +2866,7 @@ impl Render for Workspace {
                     this.activate((this.active + 1) % this.docs.len(), window, cx);
                 }
             }))
+            .on_action(cx.listener(|this, _: &EditTable, window, cx| this.edit_table(window, cx)))
             .on_action(cx.listener(|this, _: &FindAction, window, cx| this.toggle_palette(window, cx)))
             .on_action(cx.listener(|this, _: &ToggleFiles, _, cx| this.toggle_files(cx)))
             .on_action(cx.listener(|this, _: &TogglePdf, _, cx| this.toggle_pdf(cx)))
