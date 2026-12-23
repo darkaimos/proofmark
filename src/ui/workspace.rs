@@ -30,6 +30,7 @@ use gpui_kit_assets::IconName;
 
 use super::completion::{LANGUAGE, LatexCompletion, Offered, caret_after_accept};
 use super::insert::{self, Snippet};
+use super::palette::{self, Palette};
 use super::past::{self, Past};
 use super::viewer::{Viewer, ViewerEvent};
 use super::*;
@@ -101,7 +102,7 @@ type Stamps = HashMap<PathBuf, Option<SystemTime>>;
 
 pub(super) struct Project {
     pub(super) root: PathBuf,
-    entries: Vec<Entry>,
+    pub(super) entries: Vec<Entry>,
     collapsed: HashSet<PathBuf>,
 }
 
@@ -139,7 +140,7 @@ pub struct Workspace {
     build: Build,
     panel: Panel,
     viewer: Entity<Viewer>,
-    outline: Vec<(PathBuf, Heading)>,
+    pub(super) outline: Vec<(PathBuf, Heading)>,
     words: usize,
     installing: Option<f32>,
     pub(super) template: usize,
@@ -154,6 +155,7 @@ pub struct Workspace {
     stamps: Stamps,
     /// Las versiones anteriores, mientras se miran.
     pub(super) past: Option<Past>,
+    pub(super) palette: Option<Palette>,
     speller: Rc<Speller>,
     /// Sección del esquema en la que está el cursor.
     current_heading: Option<usize>,
@@ -231,6 +233,7 @@ impl Workspace {
             outline_scroll: UniformListScrollHandle::new(),
             stamps: Stamps::new(),
             past: None,
+            palette: None,
             speller: Rc::default(),
             current_heading: None,
             edited_since: false,
@@ -415,7 +418,7 @@ impl Workspace {
 
     // ---------------------------------------------------------------- Archivos
 
-    fn open_file(&mut self, path: &Path, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn open_file(&mut self, path: &Path, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(ix) = self.docs.iter().position(|d| d.path == path) {
             self.activate(ix, window, cx);
             return;
@@ -863,7 +866,7 @@ impl Workspace {
         });
     }
 
-    fn new_file(&mut self, folder: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn new_file(&mut self, folder: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
         self.ask_name(
             t("Archivo nuevo"),
             t("capitulo.tex"),
@@ -1236,7 +1239,7 @@ impl Workspace {
         }
     }
 
-    fn go_to(&mut self, file: &Path, line: u32, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn go_to(&mut self, file: &Path, line: u32, window: &mut Window, cx: &mut Context<Self>) {
         let inside = self.project.as_ref().is_some_and(|p| file.starts_with(&p.root));
         if !inside || !file.is_file() {
             return;
@@ -1254,7 +1257,7 @@ impl Workspace {
         }
     }
 
-    fn show_in_pdf(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn show_in_pdf(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(doc) = self.docs.get(self.active) else { return };
         let (path, line) = (doc.path.clone(), doc.state.read(cx).cursor_position().line + 1);
         self.past = None;
@@ -1267,7 +1270,7 @@ impl Workspace {
         }
     }
 
-    fn export(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn export(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let (Some(pdf), Some(project)) = (self.build.pdf.clone(), &self.project) else { return };
         let old = self.edited_since || self.build.last.is_some_and(|(ok, _)| !ok);
         let name = project.root.file_name().unwrap_or_default().to_string_lossy().into_owned();
@@ -1363,13 +1366,13 @@ impl Workspace {
 
     // ---------------------------------------------------------------- Insertar
 
-    fn insert(&mut self, snippet: Snippet, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn insert(&mut self, snippet: Snippet, window: &mut Window, cx: &mut Context<Self>) {
         // Los atajos también llegan aquí con una nota o una bibliografía delante.
         let Some(doc) = self.docs.get(self.active).filter(|d| project::kind(&d.path) == FileKind::Tex) else { return };
         doc.state.update(cx, |state, cx| {
             let text = state.value();
             let (range, new, selection): (Range<usize>, String, Range<usize>) =
-                insert::apply(&text, state.selected_range(), &snippet);
+                insert::apply(&text, palette::body_place(&text, &snippet, state.selected_range()), &snippet);
             state.set_selected_range(range, cx);
             state.replace(new, window, cx);
             state.set_selected_range(selection, cx);
@@ -1442,14 +1445,14 @@ impl Workspace {
         project::write_atomic(file, text.as_bytes()).map_err(|e| e.to_string())
     }
 
-    fn insert_table(&mut self, rows: usize, columns: usize, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn insert_table(&mut self, rows: usize, columns: usize, window: &mut Window, cx: &mut Context<Self>) {
         self.need_package("booktabs", window, cx);
         // Sin él, el título queda pegado a la primera línea de la tabla.
         self.need_package("caption", window, cx);
         self.insert(Snippet::Block(insert::table(rows, columns)), window, cx);
     }
 
-    fn pick_image(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn pick_image(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let answer = cx.prompt_for_paths(PathPromptOptions {
             files: true,
             directories: false,
@@ -1614,11 +1617,31 @@ impl Workspace {
                         div().flex_none().text_xs().text_color(cx.theme().muted_foreground).child(text)
                     })),
             )
+            .child(
+                div().occlude().flex_none().px_2().child(
+                    Button::new("buscador")
+                        .outline()
+                        .small()
+                        .w(px(230.))
+                        .child(
+                            h_flex()
+                                .w(px(206.))
+                                .gap_2()
+                                .text_color(cx.theme().muted_foreground)
+                                .child(Icon::new(IconName::Search).size_3p5())
+                                .child(div().flex_1().text_left().child(t("Buscar o hacer…")))
+                                .child(div().text_xs().child(if cfg!(target_os = "macos") { "⌘K" } else { "Ctrl+K" })),
+                        )
+                        .on_click(cx.listener(|this, _, window, cx| this.toggle_palette(window, cx))),
+                ),
+            )
+            .when(self.project.is_none(), |this| this.child(div().flex_1()))
             .when(self.project.is_some(), |this| {
                 this.child(
                     h_flex()
                         .occlude()
-                        .flex_none()
+                        .flex_1()
+                        .justify_end()
                         .gap_2()
                         .pr_3()
                         .child(self.compile_control(cx))
@@ -1703,22 +1726,8 @@ impl Workspace {
                 })
             }),
             theme: self.settings.theme(),
-            themes: [
-                (t("Oscuro"), ThemeChoice::Dark),
-                (t("Claro"), ThemeChoice::Light),
-                (t("Consola"), ThemeChoice::Console),
-                (t("Neón"), ThemeChoice::Neon),
-            ]
-            .map(|(label, choice)| {
-                let click: Click = Rc::new(Self::menu_action(cx, move |this, _, cx| {
-                    this.settings.theme = Some(choice);
-                    this.settings.save();
-                    theme::apply(choice, cx);
-                    // Los subrayados llevan el color puesto.
-                    this.underline_all(cx);
-                    this.show_diagnostics(cx);
-                    cx.refresh_windows();
-                }));
+            themes: palette::themes().map(|(label, choice)| {
+                let click: Click = Rc::new(Self::menu_action(cx, move |this, _, cx| this.set_theme(choice, cx)));
                 (label, choice, click)
             }),
             wrap: (
@@ -1747,7 +1756,17 @@ impl Workspace {
         }
     }
 
-    fn new_document(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn set_theme(&mut self, choice: ThemeChoice, cx: &mut Context<Self>) {
+        self.settings.theme = Some(choice);
+        self.settings.save();
+        theme::apply(choice, cx);
+        // Los subrayados llevan el color puesto.
+        self.underline_all(cx);
+        self.show_diagnostics(cx);
+        cx.refresh_windows();
+    }
+
+    pub(super) fn new_document(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.close_project(cx);
         if self.docs.is_empty() {
             window.set_window_title("Proofmark");
@@ -2499,13 +2518,13 @@ impl Workspace {
             })
     }
 
-    fn toggle_files(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn toggle_files(&mut self, cx: &mut Context<Self>) {
         self.settings.show_files = !self.settings.show_files;
         self.settings.save();
         cx.notify();
     }
 
-    fn toggle_pdf(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn toggle_pdf(&mut self, cx: &mut Context<Self>) {
         // Con las versiones abiertas en su sitio, el botón vuelve a lo que haya detrás.
         if self.past.take().is_none() {
             self.settings.show_pdf = !self.settings.show_pdf;
@@ -2758,6 +2777,7 @@ impl Render for Workspace {
                     this.activate((this.active + 1) % this.docs.len(), window, cx);
                 }
             }))
+            .on_action(cx.listener(|this, _: &FindAction, window, cx| this.toggle_palette(window, cx)))
             .on_action(cx.listener(|this, _: &ToggleFiles, _, cx| this.toggle_files(cx)))
             .on_action(cx.listener(|this, _: &TogglePdf, _, cx| this.toggle_pdf(cx)))
             .on_action(cx.listener(|this, _: &ShowInPdf, window, cx| this.show_in_pdf(window, cx)))
@@ -2774,7 +2794,9 @@ impl Render for Workspace {
                 this.settings.save();
                 cx.notify();
             }))
+            .relative()
             .child(title)
             .child(body)
+            .children(self.render_palette(window, cx))
     }
 }

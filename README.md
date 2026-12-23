@@ -24,6 +24,7 @@ Hecho en Rust con [GPUI](https://crates.io/crates/gpui).
 - **PDF con enlaces**: el índice, las citas y las webs se pueden pulsar, y hay un botón para volver.
 - **Proyectos de varios archivos** en carpetas normales, compatibles con cualquier otro editor.
 - **Español e inglés**, en Menú → Idioma / Language. Por defecto usa el del sistema.
+- **Buscador de acciones** (`Ctrl+K`): insertar, abrir archivos, ir a una sección o cambiar de tema sin soltar el teclado.
 - **Sitio para escribir**: los archivos y el PDF se ocultan con un botón.
 - **Cuatro temas**: oscuro, claro, *Consola* (paneles en mosaico, inspirado en los escritorios Hyprland como Omarchy)
   y *Neón* (bloques planos y amarillo ácido, inspirado en el diseño gráfico de Marathon).
@@ -72,6 +73,7 @@ En macOS, `Cmd` en lugar de `Ctrl`.
 | Atajo | Acción |
 | --- | --- |
 | `Ctrl+Intro` o `F5` | Compilar |
+| `Ctrl+K` | Buscar cualquier acción, archivo o sección |
 | `Ctrl+J` | Ver la línea actual en el PDF |
 | `Ctrl+Mayús+A`, `Ctrl+Mayús+P` | Mostrar u ocultar los archivos, el PDF |
 | `Ctrl+B`, `Ctrl+I`, `Ctrl+M` | Negrita, cursiva, fórmula |

@@ -24,6 +24,7 @@ Built in Rust with [GPUI](https://crates.io/crates/gpui).
 - **PDF links**: the table of contents, citations and web addresses are clickable, with a button to go back.
 - **Multi-file projects** in ordinary folders that any other editor can open.
 - **English and Spanish**, in Menu → Idioma / Language. It follows your system by default.
+- **Action finder** (`Ctrl+K`): insert things, open files, jump to a section or change theme from the keyboard.
 - **Room to write**: hide the files (`Ctrl+Shift+A`) or the PDF (`Ctrl+Shift+P`).
 - **Four themes**: dark, light, *Console* (tiled panels, inspired by Hyprland desktops such as Omarchy) and *Neon*
   (flat blocks and acid yellow, inspired by the graphic design of Marathon).

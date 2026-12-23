@@ -10,6 +10,7 @@ pub mod i18n;
 pub mod install;
 pub mod log;
 pub mod outline;
+pub mod palette;
 pub mod pdf;
 pub mod project;
 pub mod settings;
