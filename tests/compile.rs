@@ -1,20 +1,20 @@
 //! Compila las plantillas de verdad. Necesita LaTeX instalado:
 //! `cargo test --test compile -- --ignored`
-//! Con `TINTA_TECTONIC=/ruta/a/tectonic` usa Tectonic en vez del LaTeX del sistema.
+//! Con `PROOFMARK_TECTONIC=/ruta/a/tectonic` usa Tectonic en vez del LaTeX del sistema.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
-use tinta::core::engine::{Engine, EngineChoice, Output, compile};
-use tinta::core::i18n::Lang;
-use tinta::core::log::Severity;
-use tinta::core::pdf::Document;
-use tinta::core::project::full_path;
-use tinta::core::templates::TEMPLATES;
+use proofmark::core::engine::{Engine, EngineChoice, Output, compile};
+use proofmark::core::i18n::Lang;
+use proofmark::core::log::Severity;
+use proofmark::core::pdf::Document;
+use proofmark::core::project::full_path;
+use proofmark::core::templates::TEMPLATES;
 
 fn engine() -> Engine {
-    if let Some(path) = std::env::var_os("TINTA_TECTONIC") {
+    if let Some(path) = std::env::var_os("PROOFMARK_TECTONIC") {
         return Engine::Tectonic(path.into());
     }
     Engine::detect(EngineChoice::System).expect("hace falta latexmk")
@@ -22,7 +22,7 @@ fn engine() -> Engine {
 
 /// Sin punto inicial: así se parece a una carpeta normal.
 fn temp() -> tempfile::TempDir {
-    tempfile::Builder::new().prefix("tinta").tempdir().unwrap()
+    tempfile::Builder::new().prefix("proofmark").tempdir().unwrap()
 }
 
 fn build(folder: &std::path::Path) -> Output {
@@ -164,7 +164,7 @@ fn the_encoding_fix_keeps_the_fonts() {
     let dir = temp();
     let main = dir.path().join("main.tex");
     let mut text = "\\documentclass{article}\n\\usepackage[T1]{fontenc}\n\\usepackage[scaled=0.95]{helvet}\n\\renewcommand{\\familydefault}{\\sfdefault}\n\\begin{document}\n¿Qué? \\textbf{negrita} 5 €\n\\end{document}\n".to_string();
-    let (range, new) = tinta::core::engine::encoding_fix(&text).unwrap();
+    let (range, new) = proofmark::core::engine::encoding_fix(&text).unwrap();
     text.replace_range(range, &new);
     std::fs::write(&main, &text).unwrap();
     let out = build(dir.path());

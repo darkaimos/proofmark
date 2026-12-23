@@ -1,9 +1,9 @@
 [package]
-name = "tinta"
+name = "proofmark"
 description = "Editor de LaTeX de escritorio, libre y gratuito"
 license = "MIT"
 authors = ["Dabi"]
-version = "0.1.0-rc.2"
+version = "0.1.0-rc.3"
 edition = "2024"
 rust-version = "1.100"
 

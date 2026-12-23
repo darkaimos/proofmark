@@ -77,7 +77,7 @@ mod tests {
                     continue;
                 }
                 let text = std::fs::read_to_string(path).unwrap();
-                let loose: Vec<_> = plain.captures_iter(&text).map(|c| c[1].to_string()).filter(|s| s != "Tinta").collect();
+                let loose: Vec<_> = plain.captures_iter(&text).map(|c| c[1].to_string()).filter(|s| s != "Proofmark").collect();
                 assert!(loose.is_empty(), "sin pasar por t(): {loose:?}");
                 seen.extend(call.captures_iter(&text).map(|c| c[1].replace("\\\\", "\\").replace("\\\"", "\"")));
             }

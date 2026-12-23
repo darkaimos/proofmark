@@ -85,6 +85,7 @@ pub fn compile(
     let stem = main.file_stem().context(t("nombre de archivo no válido"))?.to_string_lossy().into_owned();
     let source = std::fs::read_to_string(main).with_context(|| tf("no se pudo leer {}", &[&main.display()]))?;
     let build = dir.join(BUILD_DIR);
+    super::settings::adopt(&dir.join(".tinta"), &build);
     if !build.is_dir() {
         std::fs::create_dir_all(&build).context(t("no se pudo crear la carpeta de compilación"))?;
         hide(&build);

@@ -1,13 +1,13 @@
-<img src="assets/tinta-128.png" width="96" alt="">
+<img src="assets/proofmark-128.png" width="96" alt="">
 
-# Tinta
+# Proofmark
 
 [English](README.en.md)
 
 Editor de LaTeX de escritorio, libre y gratuito. Escribes a la izquierda y ves el PDF a la derecha.
 Hecho en Rust con [GPUI](https://crates.io/crates/gpui).
 
-![Tinta con un artículo abierto](docs/captura.png)
+![Proofmark con un artículo abierto](docs/captura.png)
 
 ## Qué hace
 
@@ -25,7 +25,7 @@ Hecho en Rust con [GPUI](https://crates.io/crates/gpui).
 Los documentos con `\usepackage[T1]{fontenc}` se avisan y se arreglan con un botón, porque Tectonic
 mostraría mal signos como ¿ « €.
 
-No hace falta instalar LaTeX: la primera vez Tinta ofrece descargar
+No hace falta instalar LaTeX: la primera vez Proofmark ofrece descargar
 [Tectonic](https://tectonic-typesetting.github.io) (10–21 MB). Los paquetes que use cada documento se
 descargan al compilar por primera vez. Si ya tienes TeX Live o MiKTeX, puedes elegirlo en
 Menú → Motor de LaTeX.
@@ -87,14 +87,14 @@ cargo test                                # rápidas
 cargo test --test compile -- --ignored    # con LaTeX instalado
 ```
 
-El PDF y los archivos auxiliares van a la carpeta oculta `.tinta` de cada proyecto; se puede borrar.
+El PDF y los archivos auxiliares van a la carpeta oculta `.proofmark` de cada proyecto; se puede borrar.
 
 ## Seguridad
 
 Compilar un proyecto ajeno no ejecuta órdenes del sistema: `\write18` está desactivado y se ignoran los
 `.latexmkrc`. La descarga de Tectonic se comprueba con su huella SHA-256.
 
-Si la app se cierra sola, el motivo queda en `fallos.txt` (en Windows, dentro de `%LOCALAPPDATA%\Tinta`).
+Si la app se cierra sola, el motivo queda en `fallos.txt` (en Windows, dentro de `%LOCALAPPDATA%\Proofmark`).
 
 ## Ideas para seguir
 

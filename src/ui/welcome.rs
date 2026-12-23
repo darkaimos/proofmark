@@ -15,7 +15,7 @@ use crate::core::i18n::{t, tf};
 use crate::core::settings::documents_dir;
 use crate::core::templates::TEMPLATES;
 
-static LOGO: &[u8] = include_bytes!("../../assets/tinta-128.png");
+static LOGO: &[u8] = include_bytes!("../../assets/proofmark-128.png");
 
 fn icon(id: &str) -> IconName {
     match id {

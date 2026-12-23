@@ -8,7 +8,7 @@ No se pudo abrir el selector: {}	Couldn't open the file picker: {}
 No se pudo leer: {}	Couldn't read it: {}
 No se ha cerrado porque sus cambios no se pudieron guardar.	It wasn't closed because its changes couldn't be saved.
 {} (copia sin guardar {}).{}	{} (unsaved copy {}).{}
-El archivo ha cambiado fuera de Tinta. Elige arriba con qué versión te quedas.	The file changed outside Tinta. Choose above which version to keep.
+El archivo ha cambiado fuera de Proofmark. Elige arriba con qué versión te quedas.	The file changed outside Proofmark. Choose above which version to keep.
 No se pudo guardar. Comprueba los permisos y el espacio en disco.	Couldn't save. Check the permissions and free disk space.
 Cancelar	Cancel
 Aceptar	OK
@@ -32,7 +32,7 @@ No se pudo instalar el motor: {}	Couldn't install the engine: {}
 No se pudo añadir el paquete {}: {}	Couldn't add the {} package: {}
 Insertar	Insert
 Abre primero el archivo .tex donde va la imagen.	First open the .tex file where the image goes.
-Ese archivo no es una imagen que se pueda usar (PNG, JPG, PDF, BMP, GIF, WebP o TIFF).	That file isn't an image Tinta can use (PNG, JPG, PDF, BMP, GIF, WebP or TIFF).
+Ese archivo no es una imagen que se pueda usar (PNG, JPG, PDF, BMP, GIF, WebP o TIFF).	That file isn't an image Proofmark can use (PNG, JPG, PDF, BMP, GIF, WebP or TIFF).
 No se pudo copiar la imagen: {}	Couldn't copy the image: {}
 No se pudo pegar la imagen: {}	Couldn't paste the image: {}
 captura	screenshot
@@ -88,9 +88,9 @@ Quitar	Remove
 Arreglar todo ({})	Fix all ({})
 Descargando el motor de LaTeX	Downloading the LaTeX engine
 Falta el motor de LaTeX	The LaTeX engine is missing
-Tinta usa Tectonic, que es libre y gratuito, para convertir tu texto en PDF. Solo se descarga una vez.	Tinta uses Tectonic, which is free and open source, to turn your text into a PDF. It only downloads once.
+Proofmark usa Tectonic, que es libre y gratuito, para convertir tu texto en PDF. Solo se descarga una vez.	Proofmark uses Tectonic, which is free and open source, to turn your text into a PDF. It only downloads once.
 Descargar ({} MB)	Download ({} MB)
-No encuentro latexmk y pdflatex. Instala TeX Live, o MiKTeX con Perl, y vuelve a abrir Tinta.	Can't find latexmk and pdflatex. Install TeX Live, or MiKTeX with Perl, and reopen Tinta.
+No encuentro latexmk y pdflatex. Instala TeX Live, o MiKTeX con Perl, y vuelve a abrir Proofmark.	Can't find latexmk and pdflatex. Install TeX Live, or MiKTeX with Perl, and reopen Proofmark.
 La primera vez se descargan los paquetes que usa el documento, y puede tardar un poco.	The first time, the packages your document uses are downloaded, which can take a while.
 Esto solo tarda la primera vez.	This is only slow the first time.
 Preparando el PDF	Preparing the PDF

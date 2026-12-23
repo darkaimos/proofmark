@@ -4986,6 +4986,36 @@ dependencies = [
 ]
 
 [[package]]
+name = "proofmark"
+version = "0.1.0-rc.3"
+dependencies = [
+ "anyhow",
+ "dirs",
+ "encoding_rs",
+ "flate2",
+ "gpui",
+ "gpui-component",
+ "gpui-kit-assets",
+ "gpui_platform",
+ "hayro",
+ "image",
+ "libc",
+ "lsp-types",
+ "regex",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "smallvec",
+ "sys-locale",
+ "tar",
+ "tempfile",
+ "trash",
+ "ureq",
+ "winresource",
+ "zip",
+]
+
+[[package]]
 name = "pxfm"
 version = "0.2.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6531,36 +6561,6 @@ name = "time-core"
 version = "0.1.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9e1c906769ad99c88eaa54e728060edef082f8e358ff32030cb7c7d315e81109"
-
-[[package]]
-name = "tinta"
-version = "0.1.0-rc.2"
-dependencies = [
- "anyhow",
- "dirs",
- "encoding_rs",
- "flate2",
- "gpui",
- "gpui-component",
- "gpui-kit-assets",
- "gpui_platform",
- "hayro",
- "image",
- "libc",
- "lsp-types",
- "regex",
- "serde",
- "serde_json",
- "sha2 0.10.9",
- "smallvec",
- "sys-locale",
- "tar",
- "tempfile",
- "trash",
- "ureq",
- "winresource",
- "zip",
-]
 
 [[package]]
 name = "tiny-keccak"

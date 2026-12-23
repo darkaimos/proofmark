@@ -1,13 +1,13 @@
-<img src="assets/tinta-128.png" width="96" alt="">
+<img src="assets/proofmark-128.png" width="96" alt="">
 
-# Tinta
+# Proofmark
 
 [Español](README.md)
 
 A free, open source desktop LaTeX editor. Write on the left, see the PDF on the right.
 Built in Rust with [GPUI](https://crates.io/crates/gpui).
 
-![Tinta with an article open](docs/captura.png)
+![Proofmark with an article open](docs/captura.png)
 
 ## What it does
 
@@ -22,7 +22,7 @@ Built in Rust with [GPUI](https://crates.io/crates/gpui).
 - **English and Spanish**, in Menu → Idioma / Language. It follows your system by default.
 - Light and dark themes.
 
-You don't need to install LaTeX: the first time, Tinta offers to download
+You don't need to install LaTeX: the first time, Proofmark offers to download
 [Tectonic](https://tectonic-typesetting.github.io) (10–21 MB). The packages each document uses are
 downloaded the first time it compiles. If you already have TeX Live or MiKTeX, choose it in
 Menu → LaTeX engine.
@@ -52,7 +52,7 @@ The first build takes a while because it includes all of GPUI.
 Compiling someone else's project doesn't run system commands: `\write18` is off and `.latexmkrc` files
 are ignored. The Tectonic download is checked against its SHA-256 hash.
 
-If the app closes by itself, the reason is saved in `fallos.txt` (on Windows, in `%LOCALAPPDATA%\Tinta`).
+If the app closes by itself, the reason is saved in `fallos.txt` (on Windows, in `%LOCALAPPDATA%\Proofmark`).
 
 ## License
 

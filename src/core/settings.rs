@@ -36,7 +36,7 @@ impl Default for Settings {
 
 impl Settings {
     fn file() -> Option<PathBuf> {
-        Some(dirs::config_dir()?.join("Tinta").join("ajustes.json"))
+        Some(dirs::config_dir()?.join("Proofmark").join("ajustes.json"))
     }
 
     pub fn load() -> Self {
@@ -63,7 +63,41 @@ impl Settings {
     }
 }
 
+/// La app se llamaba Tinta: se conservan los ajustes y el motor de LaTeX ya descargado.
+pub fn adopt_old_name() {
+    for base in [dirs::config_dir(), dirs::data_local_dir()].into_iter().flatten() {
+        adopt(&base.join("Tinta"), &base.join("Proofmark"));
+    }
+}
+
+/// Cambia el nombre de una carpeta, salvo que la nueva ya exista.
+pub fn adopt(old: &Path, new: &Path) {
+    if old.is_dir() && !new.exists() {
+        let _ = std::fs::rename(old, new);
+    }
+}
+
 /// Carpeta donde se crean los documentos nuevos.
 pub fn documents_dir() -> PathBuf {
-    dirs::document_dir().or_else(dirs::home_dir).unwrap_or_else(|| PathBuf::from(".")).join("Tinta")
+    dirs::document_dir().or_else(dirs::home_dir).unwrap_or_else(|| PathBuf::from(".")).join("Proofmark")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_old_folder_is_kept_only_once() {
+        let dir = tempfile::tempdir().unwrap();
+        let (old, new) = (dir.path().join("Tinta"), dir.path().join("Proofmark"));
+        adopt(&old, &new);
+        assert!(!new.exists());
+        std::fs::create_dir(&old).unwrap();
+        std::fs::write(old.join("ajustes.json"), "uno").unwrap();
+        adopt(&old, &new);
+        assert_eq!(std::fs::read_to_string(new.join("ajustes.json")).unwrap(), "uno");
+        std::fs::create_dir(&old).unwrap();
+        adopt(&old, &new);
+        assert!(old.exists());
+    }
 }

@@ -225,7 +225,7 @@ impl Workspace {
             entries.iter().find(|e| !e.is_dir && project::kind(&e.path) == FileKind::Tex).map(|e| e.path.clone())
         });
         let name = root.file_name().unwrap_or_default().to_string_lossy().into_owned();
-        window.set_window_title(&format!("{name} — Tinta"));
+        window.set_window_title(&format!("{name} — Proofmark"));
         self.settings.remember(&root);
         self.settings.save();
         self.project = Some(Project { root, entries, collapsed: HashSet::new() });
@@ -608,7 +608,7 @@ impl Workspace {
     fn save(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(doc) = self.docs.get(self.active) else { return };
         if doc.conflict {
-            self.error(t("El archivo ha cambiado fuera de Tinta. Elige arriba con qué versión te quedas."), window, cx);
+            self.error(t("El archivo ha cambiado fuera de Proofmark. Elige arriba con qué versión te quedas."), window, cx);
             return;
         }
         self.save_all(cx);
@@ -1404,7 +1404,7 @@ impl Workspace {
                             },
                         ),
                     )
-                    .child(div().font_semibold().truncate().child(name.unwrap_or_else(|| "Tinta".into()))),
+                    .child(div().font_semibold().truncate().child(name.unwrap_or_else(|| "Proofmark".into()))),
             )
             .when(self.project.is_some(), |this| {
                 this.child(
@@ -1505,7 +1505,7 @@ impl Workspace {
     fn new_document(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.close_project(cx);
         if self.docs.is_empty() {
-            window.set_window_title("Tinta");
+            window.set_window_title("Proofmark");
             self.name_input.update(cx, |input, cx| input.focus(window, cx));
         }
     }
@@ -2114,7 +2114,7 @@ impl Workspace {
             match install::download_size_mb() {
                 Some(size) if self.settings.engine != EngineChoice::System => message
                     .child(muted(
-                        t("Tinta usa Tectonic, que es libre y gratuito, para convertir tu texto en PDF. Solo se descarga una vez.").into(),
+                        t("Proofmark usa Tectonic, que es libre y gratuito, para convertir tu texto en PDF. Solo se descarga una vez.").into(),
                     ))
                     .child(
                         Button::new("instalar")
@@ -2123,7 +2123,7 @@ impl Workspace {
                             .on_click(cx.listener(|this, _, window, cx| this.install_engine(window, cx))),
                     ),
                 _ => message.child(muted(
-                    t("No encuentro latexmk y pdflatex. Instala TeX Live, o MiKTeX con Perl, y vuelve a abrir Tinta.").into(),
+                    t("No encuentro latexmk y pdflatex. Instala TeX Live, o MiKTeX con Perl, y vuelve a abrir Proofmark.").into(),
                 )),
             }
         } else if self.build.cancel.is_some() {

@@ -56,7 +56,7 @@ const fn package() -> Option<Package> {
 
 fn target() -> Option<PathBuf> {
     let name = if cfg!(windows) { "tectonic.exe" } else { "tectonic" };
-    Some(dirs::data_local_dir()?.join("Tinta").join("motor").join(VERSION).join(name))
+    Some(dirs::data_local_dir()?.join("Proofmark").join("motor").join(VERSION).join(name))
 }
 
 pub fn installed() -> Option<PathBuf> {

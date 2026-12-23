@@ -1,8 +1,8 @@
 {
- "name": "Tinta",
+ "name": "Proofmark",
  "themes": [
   {
-   "name": "Tinta",
+   "name": "Proofmark",
    "mode": "dark",
    "colors": {
     "accent.background": "#292635",

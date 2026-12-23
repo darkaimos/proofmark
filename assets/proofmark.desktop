@@ -1,10 +1,10 @@
 [Desktop Entry]
 Type=Application
-Name=Tinta
+Name=Proofmark
 Comment=Editor de LaTeX
 Comment[en]=LaTeX editor
-Exec=tinta %f
-Icon=tinta
-StartupWMClass=tinta
+Exec=proofmark %f
+Icon=proofmark
+StartupWMClass=proofmark
 Categories=Office;Education;
 MimeType=text/x-tex;

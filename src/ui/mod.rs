@@ -18,7 +18,7 @@ pub fn symbol_names() -> impl Iterator<Item = &'static str> {
 }
 
 actions!(
-    tinta,
+    proofmark,
     [
         Compile, Save, NewDocument, OpenFolder, ExportPdf, CloseTab, NextTab, ShowInPdf, Bold, Italic, InlineMath,
         ZoomIn, ZoomOut, Quit
@@ -44,11 +44,11 @@ pub fn run(open: Option<std::path::PathBuf>) {
         let options = WindowOptions {
             window_bounds: Some(WindowBounds::centered(None, initial_size(cx), cx)),
             window_min_size: Some(size(px(860.), px(520.))),
-            app_id: Some("tinta".into()),
+            app_id: Some("proofmark".into()),
             ..TitleBar::window_options()
         };
         let window = cx.open_window(options, move |window, cx| {
-            window.set_window_title("Tinta");
+            window.set_window_title("Proofmark");
             let workspace = cx.new(|cx| Workspace::new(open, window, cx));
             cx.new(|cx| Root::new(workspace, window, cx))
         });
@@ -73,10 +73,10 @@ fn initial_size(cx: &App) -> Size<Pixels> {
 fn note_failure(text: &str) {
     use std::io::Write as _;
     eprintln!("{text}");
-    let Some(dir) = dirs::data_local_dir().map(|d| d.join("Tinta")) else { return };
+    let Some(dir) = dirs::data_local_dir().map(|d| d.join("Proofmark")) else { return };
     let _ = std::fs::create_dir_all(&dir);
     if let Ok(mut file) = std::fs::OpenOptions::new().create(true).append(true).open(dir.join("fallos.txt")) {
-        let _ = writeln!(file, "Tinta {} — {text}\n", env!("CARGO_PKG_VERSION"));
+        let _ = writeln!(file, "Proofmark {} — {text}\n", env!("CARGO_PKG_VERSION"));
     }
 }
 

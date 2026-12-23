@@ -1,4 +1,4 @@
-//! El proyecto es una carpeta normal: Tinta no inventa ningún formato.
+//! El proyecto es una carpeta normal: Proofmark no inventa ningún formato.
 
 use std::io;
 use std::path::{Path, PathBuf};
@@ -7,7 +7,7 @@ use super::i18n::t;
 use super::outline::strip_comment;
 
 /// Aquí van el PDF y los archivos auxiliares, para no ensuciar la carpeta.
-pub const BUILD_DIR: &str = ".tinta";
+pub const BUILD_DIR: &str = ".proofmark";
 
 const MAX_ENTRIES: usize = 2000;
 const MAX_DEPTH: usize = 6;
