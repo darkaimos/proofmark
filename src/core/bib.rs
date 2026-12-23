@@ -254,13 +254,25 @@ pub fn repeated(text: &str, new: &Reference) -> Option<String> {
     })
 }
 
-/// Lo que se escribe en `at`: `\cite{clave}`, o solo la clave si ya se está dentro de una cita.
-pub fn citation(text: &str, at: usize, key: &str) -> String {
+/// Qué se escribe y dónde: `\cite{clave}`, o solo la clave si se está dentro de una cita o justo detrás.
+pub fn citation(text: &str, at: usize, key: &str) -> (usize, String) {
+    // Dos citas seguidas saldrían como [1][2] en vez de [1, 2].
+    if text[..at].ends_with('}') && open_citation(text, at - 1).is_some() {
+        return (at - 1, cite(text, at - 1, key));
+    }
+    (at, cite(text, at, key))
+}
+
+fn open_citation(text: &str, at: usize) -> Option<String> {
     static INSIDE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\\\w*cite\w*\*?(?:\[[^\]\n]*\])*\{([^{}\n]*)$").unwrap());
     let line = text[..at].rfind('\n').map_or(0, |i| i + 1);
-    match INSIDE.captures(&text[line..at]) {
+    INSIDE.captures(&text[line..at]).map(|found| found[1].trim().to_string())
+}
+
+fn cite(text: &str, at: usize, key: &str) -> String {
+    match open_citation(text, at) {
         Some(found) => {
-            let before = if found[1].trim().is_empty() || found[1].trim_end().ends_with(',') { "" } else { "," };
+            let before = if found.is_empty() || found.ends_with(',') { "" } else { "," };
             let after = if text[at..].starts_with(|c: char| c != '}' && c != ',' && !c.is_whitespace()) { "," } else { "" };
             format!("{before}{key}{after}")
         }
@@ -336,11 +348,17 @@ mod tests {
 
     #[test]
     fn citations_join_the_open_one() {
-        assert_eq!(citation("Hola ", 5, "a"), "\\cite{a}");
-        assert_eq!(citation("\\cite{}", 6, "a"), "a");
-        assert_eq!(citation("\\citep[p.~3]{b}", 14, "a"), ",a");
-        assert_eq!(citation("\\cite{b}", 6, "a"), "a,");
-        assert_eq!(citation("\\cite{b} x", 10, "a"), "\\cite{a}");
+        let apply = |text: &str, at: usize| {
+            let (at, new) = citation(text, at, "a");
+            format!("{}{new}{}", &text[..at], &text[at..])
+        };
+        assert_eq!(apply("Hola ", 5), "Hola \\cite{a}");
+        assert_eq!(apply("\\cite{}", 6), "\\cite{a}");
+        assert_eq!(apply("\\citep[p.~3]{b}", 14), "\\citep[p.~3]{b,a}");
+        assert_eq!(apply("\\cite{b}", 6), "\\cite{a,b}");
+        assert_eq!(apply("\\cite{b}", 8), "\\cite{b,a}");
+        assert_eq!(apply("\\textbf{b}", 10), "\\textbf{b}\\cite{a}");
+        assert_eq!(apply("\\cite{b} x", 10), "\\cite{b} x\\cite{a}");
     }
 
     #[test]

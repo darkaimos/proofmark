@@ -280,7 +280,7 @@ impl Workspace {
         if let Some(doc) = self.docs.get(self.active) {
             doc.state.update(cx, |state, cx| {
                 let at = state.selected_range().end;
-                let new = bib::citation(&state.value(), at, &key);
+                let (at, new) = bib::citation(&state.value(), at, &key);
                 state.set_selected_range(at..at, cx);
                 state.replace(new, window, cx);
                 state.focus(window, cx);

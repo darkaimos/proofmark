@@ -13,7 +13,7 @@ use gpui::prelude::FluentBuilder as _;
 use gpui::*;
 use gpui_component::button::{Button, ButtonVariants as _};
 use gpui_component::input::{
-    Copy, CorrectSpelling, Cut, Editor, EditorState, Input, InputEvent, InputState, LearnSpelling, Paste, Position, SelectAll,
+    Copy, CorrectSpelling, Cut, Editor, EditorState, Input, InputEvent, InputState, LearnSpelling, Paste, Position, RopeExt as _, SelectAll,
     SpellChecker, TextDecoration, TextDecorationCollection,
 };
 use gpui_component::menu::{ContextMenuExt as _, DropdownMenu as _, PopupMenu, PopupMenuItem};
@@ -68,6 +68,8 @@ pub(super) struct Doc {
     found: Option<Range<usize>>,
     /// El subrayado de las faltas de ortografía.
     misspelled: TextDecorationCollection,
+    /// El de los avisos: sin tree-sitter, gpui-component los pinta transparentes.
+    warned: TextDecorationCollection,
     _subscriptions: [Subscription; 2],
 }
 
@@ -478,7 +480,9 @@ impl Workspace {
                 });
             }
         });
-        let misspelled = state.update(cx, |state, cx| state.create_decorations_collection(Vec::new(), cx));
+        // Si coinciden, manda la primera.
+        let mut layer = || state.update(cx, |state, cx| state.create_decorations_collection(Vec::new(), cx));
+        let (misspelled, warned) = (layer(), layer());
         self.docs.push(Doc {
             path: path.to_path_buf(),
             state,
@@ -490,6 +494,7 @@ impl Workspace {
             crlf,
             found: None,
             misspelled,
+            warned,
             _subscriptions: [changes, found],
         });
         self.show_diagnostics(cx);
@@ -579,18 +584,14 @@ impl Workspace {
         if let Some(caret) = caret {
             state.update(cx, |state, cx| state.set_selected_range(caret..caret, cx));
         }
-        let (path, tex) = (doc.path.clone(), project::kind(&doc.path) == FileKind::Tex);
-        self.spell_task = tex.then(|| {
-            cx.spawn(async move |this, cx| {
-                // Con una pausa, para no subrayar palabras a medio escribir.
-                cx.background_executor().timer(SPELL).await;
-                let _ = this.update(cx, |this, cx| {
-                    if let Some(doc) = this.docs.iter().find(|d| d.path == path) {
-                        this.underline(doc, cx);
-                    }
-                });
-            })
-        });
+        self.spell_task = Some(cx.spawn(async move |this, cx| {
+            // Con una pausa, para no subrayar palabras a medio escribir.
+            cx.background_executor().timer(SPELL).await;
+            let _ = this.update(cx, |this, cx| {
+                // Todos: recuperar una versión o arreglar problemas cambia varios a la vez.
+                this.underline_all(cx);
+            });
+        }));
         self.save_task = Some(cx.spawn_in(window, async move |this, cx| {
             cx.background_executor().timer(AUTOSAVE).await;
             let auto = this.update_in(cx, |this, _, cx| {
@@ -728,6 +729,7 @@ impl Workspace {
         doc.dirty = false;
         doc.conflict = false;
         doc.save_error = None;
+        self.underline_all(cx);
         self.refresh_outline(cx);
         cx.notify();
     }
@@ -788,6 +790,12 @@ impl Workspace {
         let line = UnderlineStyle { thickness: px(1.), color: Some(cx.theme().info), wavy: true };
         let style = HighlightStyle { underline: Some(line), ..Default::default() };
         doc.misspelled.set(wrong.into_iter().map(|range| TextDecoration::new(range, style)).collect(), cx);
+    }
+
+    pub(super) fn underline_all(&self, cx: &mut Context<Self>) {
+        for doc in self.docs.iter().filter(|d| project::kind(&d.path) == FileKind::Tex) {
+            self.underline(doc, cx);
+        }
     }
 
     fn set_checker(&self, cx: &mut Context<Self>) {
@@ -1194,7 +1202,10 @@ impl Workspace {
                     let line = *lines.get(row as usize)?;
                     let column = |byte: usize| line[..byte].chars().count() as u32;
                     // Si se sabe qué orden falla se marca solo esa; si no, la línea entera.
-                    let culprit = issue.message.strip_prefix("Undefined control sequence: ").filter(|c| !c.is_empty());
+                    // La línea entera taparía además las faltas de ortografía que tenga.
+                    let quoted = || issue.message.split_once('`').and_then(|(_, rest)| rest.split_once('\'')).map(|(name, _)| name);
+                    let culprit =
+                        issue.message.strip_prefix("Undefined control sequence: ").or_else(quoted).filter(|c| !c.is_empty());
                     let (from, to) = match culprit.and_then(|c| line.find(c).map(|at| (at, at + c.len()))) {
                         Some((from, to)) => (column(from), column(to)),
                         None => (column(line.len() - line.trim_start().len()), column(line.len())),
@@ -1207,14 +1218,21 @@ impl Workspace {
                     Some(Diagnostic::new(Position::new(row, from)..Position::new(row, to), message).with_severity(severity))
                 })
                 .collect();
-            doc.state.update(cx, |state, cx| {
+            let (errors, warnings): (Vec<_>, Vec<_>) =
+                found.into_iter().partition(|d| d.severity == DiagnosticSeverity::Error);
+            let line = UnderlineStyle { thickness: px(1.), color: Some(cx.theme().warning), wavy: true };
+            let style = HighlightStyle { underline: Some(line), ..Default::default() };
+            let ranges = doc.state.update(cx, |state, cx| {
                 let text = state.text().clone();
                 if let Some(set) = state.diagnostics_mut() {
                     set.reset(&text);
-                    set.extend(found);
+                    set.extend(errors);
                 }
                 cx.notify();
+                let offset = |at: &Position| text.position_to_offset(at);
+                warnings.iter().map(|d| offset(&d.range.start)..offset(&d.range.end)).collect::<Vec<_>>()
             });
+            doc.warned.set(ranges.into_iter().map(|range| TextDecoration::new(range, style)).collect(), cx);
         }
     }
 

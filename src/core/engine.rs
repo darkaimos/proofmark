@@ -197,6 +197,10 @@ pub fn compile(
         issues.insert(0, unknown_failure(&text));
         super::diagnose::refine(&mut issues, main, &super::diagnose::sources(main, &source));
     }
+    if !ok {
+        // Tras un error no se llega a leer la bibliografía: esas citas seguramente están bien.
+        issues.retain(|i| i.severity == Severity::Error || !(i.message.contains("undefined") && i.message.contains("Citation")));
+    }
     let fresh = modified(&pdf_path).is_some_and(|m| Some(m) != previous) || ok;
     let pdf = fresh.then(|| std::fs::read(&pdf_path).ok()).flatten().filter(|b| b.starts_with(b"%PDF"));
     if ok && pdf.is_none() {

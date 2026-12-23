@@ -139,6 +139,7 @@ impl Workspace {
                 return;
             }
         }
+        self.underline_all(cx);
         self.check_disk(window, cx);
         self.past = None;
         self.compile(window, cx);

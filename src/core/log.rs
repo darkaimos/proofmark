@@ -251,6 +251,7 @@ fn track_files(line: &str, root: &Path, open: &mut Vec<Option<PathBuf>>) {
 fn is_noise(message: &str) -> bool {
     const NOISE: &[&str] = &[
         "Label(s) may have changed",
+        "Rerun to get",
         "There were undefined references",
         "There were undefined citations",
         "There were multiply-defined labels",
