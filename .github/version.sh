@@ -19,7 +19,9 @@ case "$GITHUB_EVENT_NAME:$GITHUB_REF" in
       echo "etiqueta=v$base-rc.$((${ultima:-0} + 1))"
     fi ;;
   workflow_dispatch:refs/heads/main)
-    echo "etiqueta=v$base" ;;
+    # Si el commit ya lleva una etiqueta definitiva, es esa la que falta por publicar.
+    propia=$(git tag --points-at HEAD 'v*' | grep -v -- '-rc\.' | tail -1 || true)
+    echo "etiqueta=${propia:-v$base}" ;;
   *)
     echo "etiqueta=" ;;
 esac
