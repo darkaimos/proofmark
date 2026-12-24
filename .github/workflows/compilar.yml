@@ -1,4 +1,9 @@
-# Compila Proofmark en los tres sistemas. Al subir una etiqueta «v…» publica la versión.
+# Prueba y compila Proofmark, y publica las versiones en GitHub:
+#   - cada subida a main        -> versión previa  vX.Y.Z-rc.N  (N sube sola)
+#   - una etiqueta vX.Y.Z       -> versión definitiva
+#   - botón «Run workflow»      -> versión definitiva de lo que hay en main
+#   - una pull request          -> solo prueba y compila
+# La versión sale de Cargo.toml. Si esa ya está publicada, se pasa a la siguiente (0.1.0 -> 0.1.1).
 name: Compilar
 
 on:
@@ -6,22 +11,45 @@ on:
     branches: [main]
     tags: ["v*"]
   pull_request:
+  workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
+
+concurrency:
+  group: compilar-${{ github.ref }}
 
 jobs:
+  version:
+    runs-on: ubuntu-24.04
+    outputs:
+      etiqueta: ${{ steps.calcular.outputs.etiqueta }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - id: calcular
+        run: bash .github/version.sh >> "$GITHUB_OUTPUT"
+
   compilar:
+    needs: version
     strategy:
       fail-fast: false
       matrix:
         include:
           - { os: windows-latest, nombre: windows-x64, binario: proofmark.exe }
           - { os: ubuntu-24.04, nombre: linux-x64, binario: proofmark }
-          - { os: macos-latest, nombre: macos-arm64, binario: proofmark }
+          # Sin probar en un Mac de verdad: si falla, no impide publicar el resto.
+          - { os: macos-latest, nombre: macos-arm64, binario: proofmark, opcional: true }
     runs-on: ${{ matrix.os }}
+    continue-on-error: ${{ matrix.opcional || false }}
+    env:
+      ETIQUETA: ${{ needs.version.outputs.etiqueta }}
+      CARPETA: proofmark-${{ matrix.nombre }}
+      # En Windows, que no haga falta instalar las librerías de Visual C++.
+      RUSTFLAGS: ${{ matrix.nombre == 'windows-x64' && '-C target-feature=+crt-static' || '' }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Rust
         run: rustup toolchain install stable --profile minimal && rustup default stable
       - uses: Swatinem/rust-cache@v2
@@ -30,28 +58,55 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libxcb1-dev libfreetype-dev libfontconfig-dev
+      - name: Poner la versión
+        if: env.ETIQUETA != ''
+        shell: bash
+        run: |
+          v="${ETIQUETA#v}"
+          perl -0pi -e "s/^version = \"[^\"]*\"/version = \"$v\"/m" Cargo.toml
+          perl -0pi -e "s/(name = \"proofmark\"\r?\nversion = )\"[^\"]*\"/\$1\"$v\"/" Cargo.lock
       - run: cargo test --locked
       - run: cargo build --release --locked
       - name: Empaquetar
         shell: bash
         run: |
-          mkdir proofmark-${{ matrix.nombre }}
-          cp target/release/${{ matrix.binario }} README.md README.en.md LICENSE proofmark-${{ matrix.nombre }}/
-          if [ "$RUNNER_OS" = Linux ]; then cp assets/proofmark.desktop assets/proofmark-512.png proofmark-${{ matrix.nombre }}/; fi
+          mkdir "$CARPETA"
+          cp "target/release/${{ matrix.binario }}" README.md README.en.md LICENSE "$CARPETA/"
+          if [ "$RUNNER_OS" = Linux ]; then cp assets/proofmark.desktop assets/proofmark-512.png "$CARPETA/"; fi
           if [ "$RUNNER_OS" = Windows ]; then
-            7z a proofmark-${{ matrix.nombre }}.zip proofmark-${{ matrix.nombre }}
+            7z a "$CARPETA.zip" "$CARPETA"
           else
-            zip -r proofmark-${{ matrix.nombre }}.zip proofmark-${{ matrix.nombre }}
+            zip -r "$CARPETA.zip" "$CARPETA"
           fi
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
-          name: proofmark-${{ matrix.nombre }}
-          path: proofmark-${{ matrix.nombre }}.zip
-      - name: Publicar versión
-        if: startsWith(github.ref, 'refs/tags/v')
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
+          name: ${{ env.CARPETA }}
+          path: ${{ env.CARPETA }}.zip
+
+  publicar:
+    needs: [version, compilar]
+    if: needs.version.outputs.etiqueta != ''
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    env:
+      ETIQUETA: ${{ needs.version.outputs.etiqueta }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@v8
+        with:
+          path: paquetes
+          merge-multiple: true
+      - name: Publicar
         run: |
-          gh release create "$GITHUB_REF_NAME" --generate-notes || true
-          gh release upload "$GITHUB_REF_NAME" proofmark-${{ matrix.nombre }}.zip --clobber
+          bash .github/notas.sh "$ETIQUETA" > notas.md
+          (cd paquetes && sha256sum *.zip > SHA256SUMS.txt)
+          case "$ETIQUETA" in
+            *-rc.*) tipo=(--prerelease --latest=false) ;;
+            *) tipo=(--latest) ;;
+          esac
+          gh release create "$ETIQUETA" --target "$GITHUB_SHA" --title "Proofmark ${ETIQUETA#v}" \
+            --notes-file notas.md "${tipo[@]}" paquetes/*

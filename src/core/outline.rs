@@ -184,7 +184,8 @@ mod tests {
     #[test]
     fn follows_the_chapters() {
         let read = |p: &Path| {
-            Some(match p.to_str()? {
+            // En Windows, las rutas unidas llevan «\\».
+            Some(match p.to_str()?.replace('\\', "/").as_str() {
                 "/d/main.tex" => "\\chapter{Cero}\n\\include{cap/uno}\n% \\input{no}\n\\chapter{Dos}\n\\input{main}",
                 "/d/cap/uno.tex" => "\\chapter{Uno}\n\\section{Dentro}",
                 _ => return None,
