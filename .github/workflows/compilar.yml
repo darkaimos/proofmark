@@ -10,6 +10,8 @@ on:
   push:
     branches: [main]
     tags: ["v*"]
+    # La documentación no publica versiones. Las etiquetas no miran este filtro.
+    paths-ignore: ["**.md", "docs/**"]
   pull_request:
   workflow_dispatch:
 
@@ -39,7 +41,6 @@ jobs:
         include:
           - { os: windows-latest, nombre: windows-x64, binario: proofmark.exe }
           - { os: ubuntu-24.04, nombre: linux-x64, binario: proofmark }
-          - { os: macos-latest, nombre: macos-arm64, binario: proofmark }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
     env:
@@ -70,7 +71,7 @@ jobs:
         shell: bash
         run: |
           mkdir "$CARPETA"
-          cp "target/release/${{ matrix.binario }}" README.md README.en.md LICENSE "$CARPETA/"
+          cp "target/release/${{ matrix.binario }}" README.md README.es.md LICENSE "$CARPETA/"
           if [ "$RUNNER_OS" = Linux ]; then cp assets/proofmark.desktop assets/proofmark-512.png "$CARPETA/"; fi
           if [ "$RUNNER_OS" = Windows ]; then
             7z a "$CARPETA.zip" "$CARPETA"
@@ -84,8 +85,7 @@ jobs:
 
   publicar:
     needs: [version, compilar]
-    # Se publica con los sistemas que hayan salido bien, pero nunca sin Windows y Linux.
-    if: ${{ !cancelled() && needs.version.outputs.etiqueta != '' }}
+    if: needs.version.outputs.etiqueta != ''
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -100,8 +100,6 @@ jobs:
         with:
           path: paquetes
           merge-multiple: true
-      - name: Comprobar que están Windows y Linux
-        run: ls -l paquetes/proofmark-windows-x64.zip paquetes/proofmark-linux-x64.zip
       - name: Publicar
         run: |
           if gh release view "$ETIQUETA" >/dev/null 2>&1; then echo "$ETIQUETA ya está publicada."; exit 0; fi

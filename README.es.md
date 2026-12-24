@@ -1,0 +1,100 @@
+<div align="center">
+
+<img src="assets/proofmark-128.png" width="112" alt="">
+
+# Proofmark
+
+**Escribe en LaTeX y ve el PDF mientras escribes.**
+
+Un editor de escritorio, libre y gratuito. Sin cuenta, sin límites y sin instalar LaTeX antes.
+
+[![Release](https://img.shields.io/github/v/release/darkaimos/proofmark?label=versión&color=8b7cf6)](https://github.com/darkaimos/proofmark/releases/latest)
+[![Sistemas](https://img.shields.io/badge/Sistemas-Windows%20%7C%20Linux-555)](https://github.com/darkaimos/proofmark/releases/latest)
+[![Licencia: MIT](https://img.shields.io/badge/Licencia-MIT-555)](LICENSE)
+
+[English](README.md) · **Español**
+
+**[Descargar para Windows](https://github.com/darkaimos/proofmark/releases/latest/download/proofmark-windows-x64.zip)** &nbsp;·&nbsp; **[Descargar para Linux](https://github.com/darkaimos/proofmark/releases/latest/download/proofmark-linux-x64.zip)**
+
+</div>
+
+![Proofmark con el código a la izquierda y el PDF a la derecha](docs/es/editor.png)
+
+## Primeros pasos
+
+1. Descarga el ZIP de tu sistema, descomprímelo y abre `proofmark`. No hay que instalar nada.
+2. Elige una plantilla o importa un ZIP de Overleaf o de otro editor.
+3. La primera vez, Proofmark ofrece descargar [Tectonic](https://tectonic-typesetting.github.io) (10–21 MB), que
+   convierte el LaTeX en PDF. Si ya tienes TeX Live o MiKTeX, puedes usarlo en su lugar.
+
+> [!NOTE]
+> El programa de Windows aún no está firmado, así que puede salir un aviso azul. Pulsa **Más información** y
+> **Ejecutar de todas formas**.
+
+## Qué puedes hacer
+
+**Escribir sin pelearte con LaTeX**
+- El PDF se actualiza solo al dejar de escribir, y el trabajo se guarda sobre la marcha.
+- Los errores se explican con palabras claras, y muchos se arreglan con un botón.
+- Las órdenes, citas, etiquetas y paquetes se completan mientras escribes.
+- La ortografía se revisa en español e inglés.
+
+**Añadir cosas sin aprenderte las órdenes**
+- Edita las tablas como en una hoja de cálculo, o pega celdas directamente desde Excel.
+- Arrastra o pega imágenes, capturas de pantalla incluidas.
+- Añade referencias con su DOI, ISBN o número de arXiv.
+- Pulsa `Ctrl+K` para buscar cualquier acción, archivo o sección.
+
+**Tener tu trabajo a salvo, y tuyo**
+- Tus documentos son archivos normales en tu equipo, que cualquier otro editor puede abrir.
+- Se guarda una versión cada pocos minutos: puedes ver qué ha cambiado y volver atrás.
+- Con doble clic en el PDF vas a ese punto del código.
+
+| Editor de tablas | Buscador de acciones |
+| --- | --- |
+| ![Una tabla editada como hoja de cálculo](docs/es/table.png) | ![Buscar una acción escribiendo](docs/es/finder.png) |
+
+## Cuatro temas
+
+Oscuro, claro, *Consola* y *Neón*. La app está en español y en inglés.
+
+| Consola | Neón |
+| --- | --- |
+| ![Tema Consola](docs/es/console.png) | ![Tema Neón](docs/es/neon.png) |
+
+<details>
+<summary><b>Atajos de teclado</b></summary>
+
+| Atajo | Acción |
+| --- | --- |
+| `Ctrl+Intro` o `F5` | Compilar |
+| `Ctrl+K` | Buscar cualquier acción, archivo o sección |
+| `Ctrl+J` | Ver la línea actual en el PDF |
+| `Ctrl+B`, `Ctrl+I`, `Ctrl+M` | Negrita, cursiva, fórmula |
+| `Ctrl+Espacio` | Autocompletar |
+| `Ctrl+F` | Buscar y reemplazar |
+| `Ctrl+E` | Exportar el PDF |
+| `Ctrl+N`, `Ctrl+O` | Documento nuevo, abrir carpeta |
+| `Ctrl+W`, `Ctrl+Tab` | Cerrar pestaña, siguiente pestaña |
+| `Ctrl+Mayús+A`, `Ctrl+Mayús+P` | Mostrar u ocultar los archivos, el PDF |
+| `Ctrl++`, `Ctrl+-` | Tamaño de letra |
+| `Ctrl+rueda` sobre el PDF | Zoom |
+
+</details>
+
+## Privacidad y seguridad
+
+Tus documentos no salen de tu equipo. Proofmark solo se conecta para descargar el motor de LaTeX y sus paquetes, y para
+buscar una referencia cuando se lo pides.
+
+Compilar un proyecto ajeno no puede ejecutar órdenes en tu equipo.
+
+## Ayuda y colaboración
+
+¿Has encontrado un fallo o tienes una idea? [Cuéntalo aquí](https://github.com/darkaimos/proofmark/issues). Para compilar
+Proofmark desde el código, mira [CONTRIBUTING.md](CONTRIBUTING.md) (en inglés).
+
+## Licencia
+
+[MIT](LICENSE). Hecho en Rust con [GPUI](https://crates.io/crates/gpui). Los [diccionarios](assets/diccionarios) son los
+de LibreOffice y la [letra del editor](assets/fuentes) es JetBrains Mono, cada uno con su licencia libre.

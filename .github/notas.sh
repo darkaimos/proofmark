@@ -7,16 +7,14 @@ filtro=(--exclude "$etiqueta")
 [[ $etiqueta == *-rc.* ]] || filtro+=(--exclude '*-rc.*')
 desde=$(git describe --tags --abbrev=0 --match 'v*' "${filtro[@]}" HEAD 2>/dev/null || true)
 
-echo "## Cambios"
+echo "## Changes"
 echo
 git log --reverse --format='- %s' ${desde:+"$desde.."}HEAD
 cat <<'FIN'
 
-## Descargar
+## Download
 
-Baja el ZIP de tu sistema, descomprímelo y abre `proofmark`. No hace falta instalar nada más.
+Get the ZIP for your system, unzip it and open `proofmark`. There is nothing to install.
 
-- **Windows**: el programa no está firmado, así que puede salir un aviso azul. Pulsa «Más información» y
-  «Ejecutar de todas formas».
-- **macOS**: sin probar en un equipo real.
+On Windows, the program isn't signed yet, so a blue warning may appear: choose “More info”, then “Run anyway”.
 FIN
