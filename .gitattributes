@@ -1,3 +1,2 @@
 # Los textos van incluidos en el programa: siempre con el mismo fin de línea, también en Windows.
 * text=auto eol=lf
-*.bat text eol=crlf

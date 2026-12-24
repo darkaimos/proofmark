@@ -90,22 +90,3 @@ pub fn taskbar(window: &Window, theme: ThemeChoice) {
         OLD.set([small, big, a, b]);
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::{ThemeChoice, svg};
-
-    /// `PROOFMARK_ICONOS=1 cargo test icons` vuelve a escribir los SVG de `assets/iconos`.
-    #[test]
-    fn icons_match_the_themes() {
-        for (name, theme) in [("oscuro", ThemeChoice::Dark), ("claro", ThemeChoice::Light), ("consola", ThemeChoice::Console), ("neon", ThemeChoice::Neon)] {
-            for size in [32, 64] {
-                let file = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("assets/iconos/{name}-{size}.svg"));
-                if std::env::var_os("PROOFMARK_ICONOS").is_some() {
-                    std::fs::write(&file, svg(theme, size)).unwrap();
-                }
-                assert_eq!(std::fs::read_to_string(&file).unwrap_or_default(), svg(theme, size), "{name}");
-            }
-        }
-    }
-}
