@@ -9,6 +9,11 @@ Hecho en Rust con [GPUI](https://crates.io/crates/gpui).
 
 ![Proofmark con un artículo abierto](docs/captura.png)
 
+## Descargar
+
+Los programas para Windows, Linux y macOS están en [Releases](../../releases). Las versiones `-rc` son previas:
+llevan lo último, pero menos probado.
+
 ## Qué hace
 
 - **Compila solo** al dejar de escribir, y guarda los cambios sobre la marcha.
@@ -66,8 +71,15 @@ cargo run --release
 
 La primera compilación tarda bastante, porque incluye todo GPUI. El programa queda en `target/release`.
 
-Si subes el proyecto a GitHub, `.github/workflows/compilar.yml` lo compila para Windows, Linux y macOS.
-Una etiqueta como `v0.1.0` publica además los ejecutables en *Releases*.
+## Publicar una versión
+
+GitHub Actions prueba y compila cada cambio para Windows, Linux y macOS:
+
+- Cada subida a `main` publica una versión previa y el número avanza solo: `v0.1.1-rc.1`, `v0.1.1-rc.2`…
+- La definitiva sale con *Actions → Compilar → Run workflow*, o subiendo una etiqueta como `v0.1.1`.
+
+Tras la 0.1.0 se pasa a la 0.1.1. Para saltar a otra, como la 0.2.0, cambia `version` en `Cargo.toml` y ejecuta
+`cargo check` para que `Cargo.lock` se actualice.
 
 ## Atajos
 

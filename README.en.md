@@ -9,6 +9,11 @@ Built in Rust with [GPUI](https://crates.io/crates/gpui).
 
 ![Proofmark with an article open](docs/captura.png)
 
+## Download
+
+Builds for Windows, Linux and macOS are in [Releases](../../releases). `-rc` versions are previews: they have the
+latest changes, but less testing.
+
 ## What it does
 
 - **Compiles by itself** when you stop typing, and saves as you go.
