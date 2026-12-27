@@ -14,7 +14,7 @@ A free, open source desktop editor. No account, no limits, no LaTeX to install f
 
 **English** · [Español](README.es.md)
 
-**[Download for Windows](https://github.com/darkaimos/proofmark/releases/latest/download/proofmark-windows-x64.zip)** &nbsp;·&nbsp; **[Download for Linux](https://github.com/darkaimos/proofmark/releases/latest/download/proofmark-linux-x64.zip)**
+**[Download for Windows](https://github.com/darkaimos/proofmark/releases/latest)** &nbsp;·&nbsp; **[Download for Linux](https://github.com/darkaimos/proofmark/releases/latest/download/proofmark-linux-x64.zip)**
 
 </div>
 
@@ -22,13 +22,16 @@ A free, open source desktop editor. No account, no limits, no LaTeX to install f
 
 ## Getting started
 
-1. Download the ZIP for your system, unzip it and open `proofmark`. There is nothing to install.
+1. Get Proofmark:
+   - **Windows**: download `proofmark-windows-x64-setup.exe` and open it. It doesn't need administrator rights. If you'd
+     rather not install anything, use the ZIP instead.
+   - **Linux**: download the ZIP, unzip it and open `proofmark`.
 2. Pick a template, or import a ZIP from Overleaf or another editor.
 3. The first time, Proofmark offers to download [Tectonic](https://tectonic-typesetting.github.io) (10–21 MB), which
    turns LaTeX into PDF. If you already have TeX Live or MiKTeX, you can use that instead.
 
 > [!NOTE]
-> The Windows program isn't signed yet, so a blue warning may appear. Choose **More info**, then **Run anyway**.
+> The Windows installer isn't signed, so a blue warning may appear. Choose **More info**, then **Run anyway**.
 
 ## What you can do
 
