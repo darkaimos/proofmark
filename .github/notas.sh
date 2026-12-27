@@ -14,7 +14,9 @@ cat <<'FIN'
 
 ## Download
 
-Get the ZIP for your system, unzip it and open `proofmark`. There is nothing to install.
+- **Windows**: open `proofmark-windows-x64-setup.exe`. It doesn't need administrator rights. If you'd rather not install
+  anything, unzip `proofmark-windows-x64.zip` and open `proofmark`.
+- **Linux**: unzip `proofmark-linux-x64.zip` and open `proofmark`.
 
 On Windows, the program isn't signed yet, so a blue warning may appear: choose “More info”, then “Run anyway”.
 FIN

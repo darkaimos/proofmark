@@ -100,11 +100,18 @@ jobs:
         with:
           path: paquetes
           merge-multiple: true
+      - name: Instalador de Windows
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y nsis
+          unzip -q paquetes/proofmark-windows-x64.zip -d /tmp/windows
+          makensis -V2 -WX "-DVERSION=${ETIQUETA#v}" -DORIGEN=/tmp/windows/proofmark-windows-x64 \
+            "-DSALIDA=$PWD/paquetes/proofmark-windows-x64-setup.exe" installer/proofmark.nsi
       - name: Publicar
         run: |
           if gh release view "$ETIQUETA" >/dev/null 2>&1; then echo "$ETIQUETA ya está publicada."; exit 0; fi
           bash .github/notas.sh "$ETIQUETA" > notas.md
-          (cd paquetes && sha256sum *.zip > SHA256SUMS.txt)
+          (cd paquetes && sha256sum *.zip *.exe > SHA256SUMS.txt)
           case "$ETIQUETA" in
             *-rc.*) tipo=(--prerelease --latest=false) ;;
             *) tipo=(--latest) ;;

@@ -40,6 +40,7 @@ src/core/   Logic without interface: engine, errors, SyncTeX, autocomplete, temp
 src/ui/     Interface: main window, viewer, start screen, themes
 templates/  .tex templates, in Spanish (es) and English (en)
 assets/     Icon, dictionaries and editor font
+installer/  Windows installer, made with NSIS
 tests/      Tests that compile real documents
 ```
 
