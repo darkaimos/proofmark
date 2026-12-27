@@ -164,6 +164,8 @@ impl Workspace {
             add(IconName::PanelLeft, files.into(), "panel lateral sidebar", group, Some(Box::new(ToggleFiles)), Rc::new(|this, _, cx| this.toggle_files(cx)));
             let pdf = if self.settings.show_pdf { t("Ocultar el PDF") } else { t("Mostrar el PDF") };
             add(IconName::PanelRight, pdf.into(), "panel concentrarse focus", group, Some(Box::new(TogglePdf)), Rc::new(|this, _, cx| this.toggle_pdf(cx)));
+            let formulas = if self.settings.show_formulas { t("Ocultar la vista previa de fórmulas") } else { t("Mostrar la vista previa de fórmulas") };
+            add(IconName::Sigma, formulas.into(), "ecuacion matematicas math equation", group, None, Rc::new(|this, _, cx| this.toggle_formulas(cx)));
             for entry in project.entries.iter().filter(|e| !e.is_dir && project::kind(&e.path) != FileKind::Other) {
                 let path = entry.path.clone();
                 let name = path.strip_prefix(&project.root).unwrap_or(&path).display().to_string();

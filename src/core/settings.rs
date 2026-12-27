@@ -31,6 +31,8 @@ pub struct Settings {
     pub spelling: SpellChoice,
     pub show_files: bool,
     pub show_pdf: bool,
+    /// La vista previa de la fórmula que se está escribiendo.
+    pub show_formulas: bool,
     pub recent: Vec<PathBuf>,
 }
 
@@ -47,6 +49,7 @@ impl Default for Settings {
             spelling: SpellChoice::Auto,
             show_files: true,
             show_pdf: true,
+            show_formulas: true,
             recent: Vec::new(),
         }
     }

@@ -30,6 +30,7 @@ use gpui_component::{
 use gpui_kit_assets::IconName;
 
 use super::completion::{LANGUAGE, LatexCompletion, Offered, caret_after_accept};
+use super::formula::Formulas;
 use super::insert::{self, Snippet};
 use super::logo;
 use super::palette::{self, Palette};
@@ -135,9 +136,10 @@ pub struct Workspace {
     engine: Option<Engine>,
     pub(super) project: Option<Project>,
     /// El documento que se compila. Buscarlo lee archivos, así que se recuerda.
-    main: Option<PathBuf>,
+    pub(super) main: Option<PathBuf>,
     pub(super) docs: Vec<Doc>,
     pub(super) active: usize,
+    pub(super) formulas: Formulas,
     index: Rc<RefCell<Index>>,
     offered: Offered,
     build: Build,
@@ -220,6 +222,7 @@ impl Workspace {
             active: 0,
             index: Rc::default(),
             offered: Rc::default(),
+            formulas: Formulas::default(),
             build: Build::default(),
             panel: Panel::Closed,
             viewer,
@@ -522,6 +525,7 @@ impl Workspace {
         });
         // Al cerrar la búsqueda, el cursor se queda en lo encontrado.
         let found = cx.observe(&state, |this, state, cx| {
+            this.follow_formula(&state, false, cx);
             let Some(doc) = this.docs.iter_mut().find(|d| d.state == state) else { return };
             let session = state.read(cx).search_session();
             if session.open {
@@ -602,6 +606,7 @@ impl Workspace {
         }
         self.main = self.find_main();
         self.refresh_outline(cx);
+        self.refresh_formula(cx);
         cx.notify();
     }
 
@@ -647,6 +652,7 @@ impl Workspace {
                 this.underline_all(cx);
             });
         }));
+        self.follow_formula(state, true, cx);
         self.save_task = Some(cx.spawn_in(window, async move |this, cx| {
             cx.background_executor().timer(AUTOSAVE).await;
             let auto = this.update_in(cx, |this, _, cx| {
@@ -1814,6 +1820,7 @@ impl Workspace {
                     }
                 }),
             ),
+            formulas: (self.settings.show_formulas, act(|this, _, cx| this.toggle_formulas(cx))),
             language: self.settings.language,
             languages: [
                 (t("Igual que el sistema"), None, speak(None)),
@@ -1836,6 +1843,7 @@ impl Workspace {
         // Los subrayados llevan el color puesto.
         self.underline_all(cx);
         self.show_diagnostics(cx);
+        self.refresh_formula(cx);
         cx.refresh_windows();
     }
 
@@ -2282,6 +2290,7 @@ impl Workspace {
                 let weak = cx.entity().downgrade();
                 div()
                     .id("editor")
+                    .relative()
                     .flex_1()
                     .min_h_0()
                     .drag_over::<ExternalPaths>(|style, _, _, cx| style.bg(cx.theme().drop_target))
@@ -2305,6 +2314,7 @@ impl Workspace {
                                 weak.update(cx, |this, cx| this.paste(item, window, cx)).unwrap_or(false)
                             }),
                     )
+                    .children(self.render_formula(&doc.state))
                     .into_any_element()
             }
             None => v_flex()
@@ -2712,6 +2722,7 @@ struct MainMenu {
     theme: ThemeChoice,
     themes: [(&'static str, ThemeChoice, Click); 4],
     wrap: (bool, Click),
+    formulas: (bool, Click),
     language: Option<Lang>,
     languages: [(&'static str, Option<Lang>, Click); 3],
     engine: EngineChoice,
@@ -2736,6 +2747,7 @@ impl MainMenu {
             .item(item(t("Exportar PDF…"), self.export.unwrap_or(nothing)).icon(IconName::Download).action(Box::new(ExportPdf)).disabled(export_off))
             .separator()
             .item(item(t("Ajustar líneas largas"), self.wrap.1).checked(self.wrap.0))
+            .item(item(t("Vista previa de fórmulas"), self.formulas.1).checked(self.formulas.0))
             .submenu(t("Tema"), window, cx, move |menu, _, _| {
                 themes.iter().fold(menu, |menu, (label, choice, click)| {
                     let click = click.clone();
@@ -2877,11 +2889,13 @@ impl Render for Workspace {
             .on_action(cx.listener(|this, _: &ZoomIn, _, cx| {
                 this.settings.font_size = (this.settings.font_size + 1.0).min(32.0);
                 this.settings.save();
+                this.refresh_formula(cx);
                 cx.notify();
             }))
             .on_action(cx.listener(|this, _: &ZoomOut, _, cx| {
                 this.settings.font_size = (this.settings.font_size - 1.0).max(9.0);
                 this.settings.save();
+                this.refresh_formula(cx);
                 cx.notify();
             }))
             .relative()

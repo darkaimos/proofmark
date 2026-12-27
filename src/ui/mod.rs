@@ -1,6 +1,7 @@
 //! Interfaz con GPUI.
 
 mod completion;
+mod formula;
 mod insert;
 mod logo;
 mod palette;
