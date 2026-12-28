@@ -25,3 +25,4 @@ pub mod synctex;
 pub mod table;
 pub mod templates;
 pub mod update;
+pub mod word;

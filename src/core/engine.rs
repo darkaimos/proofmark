@@ -40,7 +40,7 @@ impl Engine {
 
     pub fn detect(choice: EngineChoice) -> Option<Self> {
         let tectonic = || {
-            super::install::installed().or_else(|| find_in_path("tectonic")).map(Engine::Tectonic)
+            super::install::TECTONIC.installed().or_else(|| find_in_path("tectonic")).map(Engine::Tectonic)
         };
         let system = || {
             let latexmk = find_in_path("latexmk")?;
@@ -404,13 +404,13 @@ fn drain(pipe: Option<impl Read + Send + 'static>, downloads: Arc<AtomicUsize>) 
 }
 
 #[cfg(unix)]
-fn own_process_group(command: &mut Command) {
+pub(super) fn own_process_group(command: &mut Command) {
     use std::os::unix::process::CommandExt;
     command.process_group(0);
 }
 
 #[cfg(windows)]
-fn own_process_group(command: &mut Command) {
+pub(super) fn own_process_group(command: &mut Command) {
     use std::os::windows::process::CommandExt;
     const CREATE_NO_WINDOW: u32 = 0x0800_0000;
     command.creation_flags(CREATE_NO_WINDOW);

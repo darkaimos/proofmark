@@ -14,6 +14,7 @@ mod table_editor;
 mod theme;
 mod viewer;
 mod welcome;
+mod word;
 mod workspace;
 
 use gpui::*;

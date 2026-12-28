@@ -95,7 +95,7 @@ fn extract(archive: impl Read + Seek, target: &Path, left: &mut (usize, u64)) ->
 }
 
 /// Nombres que Windows admite.
-fn clean(name: &str) -> String {
+pub(super) fn clean(name: &str) -> String {
     let name: String = name.chars().map(|c| if c.is_control() || r#"/\:*?"<>|"#.contains(c) { '_' } else { c }).collect();
     let name = name.trim().trim_end_matches('.');
     if name.is_empty() { "_".into() } else if super::project::valid_name(name).is_err() && !name.starts_with('.') { format!("_{name}") } else { name.into() }
@@ -124,7 +124,7 @@ fn has_main(folder: &Path) -> bool {
     })
 }
 
-fn free_name(folder: &Path, name: &str) -> PathBuf {
+pub(super) fn free_name(folder: &Path, name: &str) -> PathBuf {
     let taken: BTreeSet<String> =
         std::fs::read_dir(folder).into_iter().flatten().flatten().map(|e| e.file_name().to_string_lossy().to_lowercase()).collect();
     let name = std::iter::once(name.to_string())

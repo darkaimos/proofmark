@@ -67,10 +67,10 @@ mod tests {
     /// Todo lo que se ve tiene que estar traducido, y con los mismos huecos.
     #[test]
     fn nothing_is_left_untranslated() {
-        let call = regex::Regex::new(r#"(?s)\bt[fn]?\(\s*"((?:[^"\\]|\\.)*)""#).unwrap();
+        let call = regex::Regex::new(r#"(?s)\b(?:t[fn]?|say)\(\s*"((?:[^"\\]|\\.)*)""#).unwrap();
         let plain = regex::Regex::new(r#"\.(?:label|title|child|tooltip|placeholder|ok_text|cancel_text|description)\("([^"]*[A-Za-z]{3}[^"]*)"\)"#).unwrap();
         let mut seen: Vec<String> = Vec::new();
-        for file in ["src/ui", "src/core"] {
+        for file in ["src/ui", "src/core", "src/core/word"] {
             for entry in std::fs::read_dir(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(file)).unwrap() {
                 let path = entry.unwrap().path();
                 if path.extension().is_none_or(|e| e != "rs") || path.ends_with("i18n.rs") {

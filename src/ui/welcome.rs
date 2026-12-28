@@ -133,8 +133,8 @@ impl Workspace {
                 Button::new("importar")
                     .outline()
                     .icon(IconName::FileArchive)
-                    .label(t("Importar un ZIP"))
-                    .tooltip(t("De Overleaf, Prism u otro editor"))
+                    .label(t("Importar ZIP o Word"))
+                    .tooltip(t("Un proyecto de Overleaf u otro editor, o un documento de Word"))
                     .on_click(cx.listener(|this, _, window, cx| this.pick_zip(window, cx))),
             )
             .when(returning, |this| {
@@ -194,9 +194,7 @@ impl Workspace {
             // Soltar una carpeta o un .tex lo abre.
             .on_drop(cx.listener(|this, paths: &ExternalPaths, window, cx| {
                 if let Some(path) = paths.paths().first().cloned() {
-                    if path.extension().is_some_and(|e| e.eq_ignore_ascii_case("zip")) {
-                        this.import_zip(&path, window, cx);
-                    } else {
+                    if !this.import_file(&path, window, cx) {
                         this.open_project(&path, window, cx);
                     }
                 }

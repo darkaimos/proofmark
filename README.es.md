@@ -20,6 +20,33 @@ Un editor de escritorio, libre y gratuito. Sin cuenta, sin límites y sin instal
 
 ![Proofmark con el código a la izquierda y el PDF a la derecha](docs/es/editor.png)
 
+## Novedades
+
+**En versión previa, llega con la 0.3**
+- Abre un documento de Word o LibreOffice como LaTeX, y guarda tu trabajo como documento de Word.
+
+Ya puedes [probar la versión previa](https://github.com/darkaimos/proofmark/releases).
+
+**0.2**
+- Las fórmulas se dibujan mientras las escribes.
+- Una revisión antes de entregar.
+- Cuatro plantillas más: TFG, práctica, examen y póster.
+- Busca en todo el proyecto, cambia el nombre de etiquetas y citas en todas partes y déjate notas.
+
+[Todas las versiones y sus cambios](https://github.com/darkaimos/proofmark/releases)
+
+## Lo que conviene saber
+
+| | |
+| --- | --- |
+| **Precio** | Gratis, sin versión de pago |
+| **Sistemas** | Windows y Linux, de 64 bits |
+| **Descarga** | Instalador de 15 MB en Windows, ZIP de 27 MB en Linux |
+| **LaTeX** | No hace falta: Proofmark descarga un motor pequeño. También funciona con TeX Live y MiKTeX |
+| **Internet** | Solo la primera vez que usas un motor o un paquete. Después puedes trabajar sin conexión |
+| **Idiomas** | Español e inglés, corrector incluido |
+| **Tus archivos** | Archivos `.tex` normales en una carpeta tuya. Los proyectos de Overleaf se abren tal cual |
+
 ## Primeros pasos
 
 1. Consigue Proofmark:
@@ -33,6 +60,8 @@ Un editor de escritorio, libre y gratuito. Sin cuenta, sin límites y sin instal
 > [!NOTE]
 > El instalador de Windows no está firmado, así que puede salir un aviso azul. Pulsa **Más información** y
 > **Ejecutar de todas formas**.
+
+![La pantalla de inicio con sus plantillas](docs/es/start.png)
 
 ## Qué puedes hacer
 
@@ -55,6 +84,14 @@ Un editor de escritorio, libre y gratuito. Sin cuenta, sin límites y sin instal
 **Entregar sin sorpresas**
 - Una revisión antes de entregar encuentra referencias rotas, notas olvidadas, palabras repetidas, imágenes borrosas,
   texto fuera del margen y restos de la plantilla.
+
+**Trabajar con quien usa Word** *(versión previa)*
+- Abre un `.docx` o un `.odt`: sale un LaTeX limpio con sus títulos, tablas, imágenes, ecuaciones y notas al pie. Los
+  comentarios pasan a ser notas y las referencias cruzadas siguen funcionando.
+- Guarda como `.docx`: las ecuaciones se pueden editar en Word, las citas y los números coinciden con los del PDF, y los
+  dibujos de TikZ van como imágenes. El diseño es el de Word, así que no queda idéntico al PDF.
+
+![El mismo documento en PDF y en Word](docs/es/word.png)
 
 **Tener tu trabajo a salvo, y tuyo**
 - Tus documentos son archivos normales en tu equipo, que cualquier otro editor puede abrir.
@@ -98,7 +135,8 @@ Oscuro, claro, *Consola* y *Neón*. La app está en español y en inglés.
 
 ## Privacidad y seguridad
 
-Tus documentos no salen de tu equipo. Proofmark solo se conecta para descargar el motor de LaTeX y sus paquetes, para buscar
+Tus documentos no salen de tu equipo. Proofmark solo se conecta para descargar el motor de LaTeX y sus paquetes (y
+[Pandoc](https://pandoc.org), la primera vez que usas documentos de Word), para buscar
 una referencia cuando se lo pides y para preguntar a GitHub, una vez al día, si hay una versión nueva. Esto último se
 puede quitar en el menú.
 

@@ -1,0 +1,57 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage{iftex}
+\ifpdftex
+  \usepackage[T1]{fontenc}
+  \usepackage{lmodern}
+\else
+  \usepackage{fontspec} % Tectonic, XeLaTeX $if(english)$and$else$y$endif$ LuaLaTeX
+\fi
+$if(english)$
+\usepackage[english]{babel}
+$else$
+\usepackage[spanish,es-tabla,es-noshorthands]{babel}
+$endif$
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{amsmath,amssymb}
+$if(graphics)$
+\usepackage{graphicx}
+$endif$
+$if(tables)$
+\usepackage{booktabs,longtable,array,calc}
+$endif$
+$if(multirow)$
+\usepackage{multirow}
+$endif$
+\usepackage{caption}
+$if(strikeout)$
+\usepackage[normalem]{ulem}
+$endif$
+\usepackage{microtype}
+\usepackage[hidelinks]{hyperref}
+
+$if(tables)$
+\newcounter{none} % $if(english)$For tables without a caption$else$Para las tablas sin título$endif$
+$endif$
+$if(title)$
+
+\title{$title$$if(subtitle)$\\ \large $subtitle$$endif$}
+\author{$for(author)$$author$$sep$ \and $endfor$}
+\date{$date$}
+$endif$
+
+\begin{document}
+
+$if(title)$
+\maketitle
+
+$endif$
+$if(abstract)$
+\begin{abstract}
+$abstract$
+\end{abstract}
+
+$endif$
+$body$
+
+\end{document}

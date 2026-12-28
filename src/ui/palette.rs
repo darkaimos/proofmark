@@ -158,6 +158,7 @@ impl Workspace {
             add(IconName::PenLine, t("Cambiar nombre de etiqueta o cita").into(), "renombrar label ref cite clave rename", group, Some(Box::new(RenameName)), Rc::new(|this, w, cx| this.rename_name(w, cx)));
             add(IconName::ListChecks, t("Revisar antes de entregar").into(), "comprobar entrega fallos check review submit", group, None, Rc::new(|this, w, cx| this.start_review(w, cx)));
             add(IconName::Download, t("Exportar PDF…").into(), "guardar descargar save", group, Some(Box::new(ExportPdf)), Rc::new(|this, w, cx| this.export(w, cx)));
+            add(IconName::FileOutput, t("Exportar a Word…").into(), "docx guardar documento save export", group, None, Rc::new(|this, w, cx| this.export_word(w, cx)));
             add(IconName::ScanSearch, t("Ver esta línea en el PDF").into(), "ir saltar jump", group, Some(Box::new(ShowInPdf)), Rc::new(|this, w, cx| this.show_in_pdf(w, cx)));
             add(IconName::RotateCcwClock, t("Versiones anteriores").into(), "historial recuperar deshacer history restore", group, None, Rc::new(|this, w, cx| this.show_past(w, cx)));
             let root = project.root.clone();
@@ -183,7 +184,7 @@ impl Workspace {
         let group = "Proofmark";
         add(IconName::FilePlus, t("Documento nuevo").into(), "crear plantilla new", group, Some(Box::new(NewDocument)), Rc::new(|this, w, cx| this.new_document(w, cx)));
         add(IconName::FolderOpen, t("Abrir una carpeta…").into(), "proyecto open", group, Some(Box::new(OpenFolder)), Rc::new(|this, w, cx| this.open_folder(w, cx)));
-        add(IconName::FileArchive, t("Importar un ZIP…").into(), "overleaf prism abrir import", group, None, Rc::new(|this, w, cx| this.pick_zip(w, cx)));
+        add(IconName::FileArchive, t("Importar ZIP o Word…").into(), "overleaf prism abrir import docx odt documento", group, None, Rc::new(|this, w, cx| this.pick_zip(w, cx)));
         let here = self.project.as_ref().map(|p| p.root.clone());
         for path in self.settings.recent.iter().filter(|p| Some(*p) != here.as_ref()) {
             let (path, name) = (path.clone(), path.file_name().unwrap_or_default().to_string_lossy().into_owned());

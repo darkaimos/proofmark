@@ -177,12 +177,12 @@ No se pudieron descargar los paquetes	Couldn't download the packages
 La compilación ha fallado	Compilation failed
 La primera vez que usas un paquete hace falta Internet. Conéctate y vuelve a compilar.	You need Internet the first time you use a package. Connect and compile again.
 No se ha identificado la causa. Abre el registro completo para ver los detalles.	The cause wasn't identified. Open the full log for details.
-no hay motor disponible para este sistema; instala TeX Live	there's no engine for this system; install TeX Live
+no hay versión para este sistema	there is no version for this system
 no se encontró la carpeta de datos del usuario	couldn't find the user data folder
 no se pudo conectar con GitHub	couldn't connect to GitHub
 la descarga se ha interrumpido	the download was interrupted
 la descarga no coincide con la versión esperada y se ha descartado	the download doesn't match the expected version and was discarded
-el paquete descargado no contiene el motor	the downloaded package doesn't contain the engine
+el paquete descargado no contiene el programa	the downloaded package does not contain the program
 no se pudo abrir el PDF: {}	couldn't open the PDF: {}
 no se pudo interpretar el PDF	couldn't read the PDF
 el PDF no tiene páginas	the PDF has no pages
@@ -547,7 +547,6 @@ Columna a la derecha	Align column right
 Columna a la izquierda	Align column left
 Columna centrada	Centre column
 Cuadrícula	Grid
-De Overleaf, Prism u otro editor	From Overleaf, Prism or another editor
 Editar la tabla	Edit table
 El archivo de la tabla ya no está abierto.	The file with the table is no longer open.
 Fila	Row
@@ -556,8 +555,6 @@ Importado. Está en tu carpeta de Proofmark.	Imported. It is in your Proofmark f
 Importados {} proyectos. Los tienes en «Recientes».	{} projects imported. You will find them under “Recent”.
 Importando el ZIP…	Importing the ZIP…
 Importar	Import
-Importar un ZIP	Import a ZIP
-Importar un ZIP…	Import a ZIP…
 La tabla está vacía. Escribe algo o pega unas celdas.	The table is empty. Type something or paste some cells.
 La tabla ha cambiado en el documento mientras la editabas. Cierra y vuelve a abrirla.	The table changed in the document while you were editing it. Close and open it again.
 Líneas finas	Thin lines
@@ -622,3 +619,27 @@ Apunta lo que te falta por hacer. Queda en el texto, pero no sale en el PDF.	Wri
 Cambiar nombre en todo el proyecto…	Rename in the whole project…
 Nota para ti	Note to self
 Cambiar nombre de etiqueta o cita	Rename label or citation
+Importar ZIP o Word	Import ZIP or Word
+Importar ZIP o Word…	Import ZIP or Word…
+Un proyecto de Overleaf u otro editor, o un documento de Word	A project from Overleaf or another editor, or a Word document
+Se pueden importar proyectos en ZIP y documentos de Word (.docx) o LibreOffice (.odt).	You can import ZIP projects and Word (.docx) or LibreOffice (.odt) documents.
+Exportar a Word…	Export to Word…
+Falta una pieza para trabajar con Word	One more piece is needed to work with Word
+Proofmark usa Pandoc, que es libre y gratuito, para leer y escribir documentos de Word. Son {} MB y solo se descarga una vez.	Proofmark uses Pandoc, which is free and open source, to read and write Word documents. It's {} MB and is only downloaded once.
+Descargar	Download
+Descargando Pandoc…	Downloading Pandoc…
+No se pudo instalar Pandoc: {}	Pandoc could not be installed: {}
+Pasando el documento a LaTeX…	Turning the document into LaTeX…
+Importado. Está en tu carpeta de Proofmark; el documento de Word sigue como estaba.	Imported. It's in your Proofmark folder; the Word document hasn't been changed.
+Importado, pero faltan {} imágenes: están en un formato que LaTeX no admite. Verás un recuadro en su sitio.	Imported, but {} pictures are missing: their format doesn't work in LaTeX. You'll see a box in their place.
+Pasando el documento a Word…	Turning the document into Word…
+Documento de Word guardado. Pulsa aquí para abrirlo.	Word document saved. Click here to open it.
+Documento de Word guardado, pero {} imágenes no han pasado. Está marcado dónde van. Pulsa aquí para abrirlo.	Word document saved, but {} pictures didn't make it. Their place is marked. Click here to open it.
+No se pudo guardar. Si tienes ese documento abierto en Word, ciérralo y prueba otra vez.	It could not be saved. If that document is open in Word, close it and try again.
+No se pudo pasar a Word: {}	It could not be turned into Word: {}
+Es un documento de Word antiguo. Ábrelo en Word y guárdalo como .docx.	This is an old Word document. Open it in Word and save it as .docx.
+No se ha podido leer el documento. Puede estar dañado o tener contraseña.	The document could not be read. It may be damaged or have a password.
+no ha dicho por qué	it didn't say why
+Falta la imagen	Missing image
+Índice	Contents
+Para que salgan las páginas, pulsa aquí con el botón derecho y elige «Actualizar campos».	To show page numbers, right-click here and choose “Update field”.

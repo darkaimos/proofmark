@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<style xmlns="http://purl.org/net/xbiblio/csl" class="in-text" version="1.0" demote-non-dropping-particle="sort-only">
+  <info>
+    <title>Proofmark: citas con número</title>
+    <id>https://github.com/darkaimos/proofmark/numerico</id>
+    <updated>2026-12-28T00:00:00+00:00</updated>
+  </info>
+  <macro name="autor">
+    <names variable="author">
+      <name and="text" delimiter-precedes-last="never" initialize="false"/>
+      <substitute><names variable="editor"/><text variable="title"/></substitute>
+    </names>
+  </macro>
+  <macro name="titulo">
+    <choose>
+      <if type="book thesis report" match="any"><text variable="title" font-style="italic"/></if>
+      <else><text variable="title"/></else>
+    </choose>
+  </macro>
+  <macro name="donde">
+    <group delimiter=", ">
+      <text variable="container-title" font-style="italic"/>
+      <group delimiter="">
+        <text variable="volume"/>
+        <text variable="issue" prefix="(" suffix=")"/>
+        <text variable="page" prefix=":"/>
+      </group>
+      <text variable="genre"/>
+      <text variable="publisher"/>
+      <date variable="issued"><date-part name="year"/></date>
+    </group>
+  </macro>
+  <citation collapse="citation-number">
+    <sort><key variable="citation-number"/></sort>
+    <layout prefix="[" suffix="]" delimiter=", ">
+      <group delimiter=", ">
+        <text variable="citation-number"/>
+        <group delimiter=" "><label variable="locator" form="short"/><text variable="locator"/></group>
+      </group>
+    </layout>
+  </citation>
+  <bibliography second-field-align="flush" entry-spacing="0">
+    <!--orden-->
+    <layout>
+      <text variable="citation-number" prefix="[" suffix="]"/>
+      <group delimiter=". " prefix=" " suffix=".">
+        <text macro="autor"/>
+        <text macro="titulo"/>
+        <text macro="donde"/>
+        <choose>
+          <if variable="DOI"><text variable="DOI" prefix="https://doi.org/"/></if>
+          <else><text variable="URL"/></else>
+        </choose>
+      </group>
+    </layout>
+  </bibliography>
+</style>

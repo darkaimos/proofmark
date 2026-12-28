@@ -31,6 +31,7 @@ The first build takes a while because it includes all of GPUI. The program ends 
 ```sh
 cargo test                                # quick
 cargo test --test compile -- --ignored    # needs LaTeX installed
+PROOFMARK_PANDOC=/path/to/pandoc cargo test --test word -- --ignored    # needs LaTeX and Pandoc 3.13
 ```
 
 ## Where things are

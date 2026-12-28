@@ -39,6 +39,7 @@ use super::notes::Notes;
 use super::palette::{self, Palette};
 use super::past::{self, Past};
 use super::viewer::{Viewer, ViewerEvent};
+use super::word::Working;
 use super::*;
 use crate::core::complete::Index;
 use crate::core::engine::{self, Engine, EngineChoice, Output};
@@ -53,7 +54,7 @@ use crate::core::settings::{Settings, ThemeChoice, documents_dir};
 use crate::core::spell::{self, SpellChoice, Speller};
 use crate::core::table::{self, Table};
 use crate::core::templates::TEMPLATES;
-use crate::core::{import, install, synctex::SyncTex};
+use crate::core::{import, install, synctex::SyncTex, word};
 
 const AUTOSAVE: Duration = Duration::from_millis(500);
 const SPELL: Duration = Duration::from_millis(450);
@@ -139,7 +140,7 @@ pub(super) enum Panel {
 
 pub struct Workspace {
     pub(super) settings: Settings,
-    engine: Option<Engine>,
+    pub(super) engine: Option<Engine>,
     pub(super) project: Option<Project>,
     /// El documento que se compila. Buscarlo lee archivos, así que se recuerda.
     pub(super) main: Option<PathBuf>,
@@ -149,6 +150,8 @@ pub struct Workspace {
     pub(super) review: Review,
     pub(super) search: Option<Search>,
     pub(super) notes: Notes,
+    /// Una descarga o conversión de Word en marcha.
+    pub(super) working: Option<Working>,
     index: Rc<RefCell<Index>>,
     offered: Offered,
     build: Build,
@@ -235,6 +238,7 @@ impl Workspace {
             review: Review::default(),
             search: None,
             notes: Notes::default(),
+            working: None,
             build: Build::default(),
             panel: Panel::Closed,
             viewer,
@@ -260,9 +264,11 @@ impl Workspace {
         this.watch_disk(window, cx);
         this.look_for_update(cx);
         if let Some(path) = open {
-            if path.extension().is_some_and(|e| e.eq_ignore_ascii_case("zip")) {
+            if path.extension().is_some_and(|e| e.eq_ignore_ascii_case("zip")) || word::readable(&path) {
                 // La ventana todavía se está creando.
-                cx.defer_in(window, move |this, window, cx| this.import_zip(&path, window, cx));
+                cx.defer_in(window, move |this, window, cx| {
+                    this.import_file(&path, window, cx);
+                });
             } else {
                 this.open_project(&path, window, cx);
             }
@@ -385,7 +391,11 @@ impl Workspace {
         cx.spawn_in(window, async move |this, cx| {
             if let Ok(Ok(Some(paths))) = answer.await {
                 if let Some(path) = paths.first() {
-                    let _ = this.update_in(cx, |this, window, cx| this.import_zip(path, window, cx));
+                    let _ = this.update_in(cx, |this, window, cx| {
+                        if !this.import_file(path, window, cx) {
+                            this.error(t("Se pueden importar proyectos en ZIP y documentos de Word (.docx) o LibreOffice (.odt)."), window, cx);
+                        }
+                    });
                 }
             }
         })
@@ -1427,7 +1437,7 @@ impl Workspace {
         let shared = Arc::new(std::sync::atomic::AtomicU32::new(0));
         let progress = shared.clone();
         let work = cx.background_executor().spawn(async move {
-            install::install(|value| progress.store((value * 1000.0) as u32, Ordering::Relaxed))
+            install::TECTONIC.install(|value| progress.store((value * 1000.0) as u32, Ordering::Relaxed))
         });
         cx.spawn(async move |this, cx| {
             loop {
@@ -1842,6 +1852,7 @@ impl Workspace {
             import: act(|this, window, cx| this.pick_zip(window, cx)),
             review: self.project.is_some().then(|| act(|this, window, cx| this.start_review(window, cx))),
             export: self.build.pdf.is_some().then(|| act(|this, window, cx| this.export(window, cx))),
+            word: self.project.is_some().then(|| act(|this, window, cx| this.export_word(window, cx))),
             reveal: self.project.is_some().then(|| {
                 act(|this, _, cx| {
                     if let Some(project) = &this.project {
@@ -2662,7 +2673,7 @@ impl Workspace {
                 .child(muted(format!("{} %", (progress * 100.0) as u32)))
         } else if self.engine.is_none() {
             let message = message.child(div().font_semibold().child(t("Falta el motor de LaTeX")));
-            match install::download_size_mb() {
+            match install::TECTONIC.download_size_mb() {
                 Some(size) if self.settings.engine != EngineChoice::System => message
                     .child(muted(
                         t("Proofmark usa Tectonic, que es libre y gratuito, para convertir tu texto en PDF. Solo se descarga una vez.").into(),
@@ -2841,6 +2852,7 @@ struct MainMenu {
     open: Click,
     import: Click,
     export: Option<Click>,
+    word: Option<Click>,
     review: Option<Click>,
     updates: (bool, Click),
     reveal: Option<Click>,
@@ -2866,11 +2878,12 @@ impl MainMenu {
         let nothing: Click = Rc::new(|_, _, _| {});
         menu.item(item(t("Documento nuevo"), self.new).icon(IconName::FilePlus).action(Box::new(NewDocument)))
             .item(item(t("Abrir una carpeta…"), self.open).icon(IconName::FolderOpen).action(Box::new(OpenFolder)))
-            .item(item(t("Importar un ZIP…"), self.import).icon(IconName::FileArchive))
+            .item(item(t("Importar ZIP o Word…"), self.import).icon(IconName::FileArchive))
             .item(item(t("Mostrar la carpeta"), self.reveal.unwrap_or_else(|| nothing.clone())).disabled(reveal_off))
             .separator()
             .item(item(t("Revisar antes de entregar"), self.review.unwrap_or_else(|| nothing.clone())).icon(IconName::ListChecks).disabled(review_off))
-            .item(item(t("Exportar PDF…"), self.export.unwrap_or(nothing)).icon(IconName::Download).action(Box::new(ExportPdf)).disabled(export_off))
+            .item(item(t("Exportar PDF…"), self.export.unwrap_or_else(|| nothing.clone())).icon(IconName::Download).action(Box::new(ExportPdf)).disabled(export_off))
+            .item(item(t("Exportar a Word…"), self.word.unwrap_or(nothing)).icon(IconName::FileOutput).disabled(review_off))
             .separator()
             .item(item(t("Ajustar líneas largas"), self.wrap.1).checked(self.wrap.0))
             .item(item(t("Vista previa de fórmulas"), self.formulas.1).checked(self.formulas.0))
@@ -3036,6 +3049,7 @@ impl Render for Workspace {
             .relative()
             .child(title)
             .child(body)
+            .children(self.render_working(cx))
             .children(self.render_palette(window, cx))
     }
 }

@@ -20,6 +20,33 @@ A free, open source desktop editor. No account, no limits, no LaTeX to install f
 
 ![Proofmark with the code on the left and the PDF on the right](docs/en/editor.png)
 
+## What's new
+
+**In preview, coming in 0.3**
+- Open a Word or LibreOffice document as LaTeX, and save your work as a Word document.
+
+You can already [try the preview](https://github.com/darkaimos/proofmark/releases).
+
+**0.2**
+- Formulas drawn while you type them.
+- A check before you submit.
+- Four more templates: thesis, lab report, exam and poster.
+- Search across the whole project, rename labels and citations everywhere, and leave notes to yourself.
+
+[Every version and its changes](https://github.com/darkaimos/proofmark/releases)
+
+## Good to know
+
+| | |
+| --- | --- |
+| **Price** | Free, with no paid version |
+| **Systems** | Windows and Linux, 64-bit |
+| **Download** | 15 MB installer on Windows, 27 MB ZIP on Linux |
+| **LaTeX** | Not needed: Proofmark downloads a small engine. TeX Live and MiKTeX work too |
+| **Internet** | Only the first time you use an engine or a package. After that you can work offline |
+| **Languages** | English and Spanish, spell checker included |
+| **Your files** | Ordinary `.tex` files in a folder of yours. Projects from Overleaf open as they are |
+
 ## Getting started
 
 1. Get Proofmark:
@@ -32,6 +59,8 @@ A free, open source desktop editor. No account, no limits, no LaTeX to install f
 
 > [!NOTE]
 > The Windows installer isn't signed, so a blue warning may appear. Choose **More info**, then **Run anyway**.
+
+![The start screen with its templates](docs/en/start.png)
 
 ## What you can do
 
@@ -54,6 +83,14 @@ A free, open source desktop editor. No account, no limits, no LaTeX to install f
 **Hand it in without surprises**
 - One check before submitting finds broken references, forgotten notes, repeated words, blurry images, text outside the
   margin and leftovers from the template.
+
+**Work with people who use Word** *(preview)*
+- Open a `.docx` or `.odt`: you get clean LaTeX with its headings, tables, pictures, equations and footnotes. Comments
+  become notes and cross-references keep working.
+- Save as `.docx`: equations can be edited in Word, citations and numbers match the PDF, and TikZ drawings go in as
+  pictures. The layout is Word's own, so it won't be identical to the PDF.
+
+![The same document as PDF and as a Word document](docs/en/word.png)
 
 **Keep your work safe and yours**
 - Your documents are ordinary files on your computer, which any other editor can open.
@@ -97,8 +134,8 @@ Dark, light, *Console* and *Neon*. The app itself is in English and Spanish.
 
 ## Privacy and safety
 
-Your documents never leave your computer. Proofmark only goes online to download the LaTeX engine and its packages,
-to look up a reference when you ask it to, and to ask GitHub once a day if there is a new version. You can turn that
+Your documents never leave your computer. Proofmark only goes online to download the LaTeX engine and its packages
+(and [Pandoc](https://pandoc.org), the first time you use Word documents), to look up a reference when you ask it to, and to ask GitHub once a day if there is a new version. You can turn that
 last one off in the menu.
 
 Compiling someone else's project can't run commands on your computer.
