@@ -37,6 +37,7 @@ A free, open source desktop editor. No account, no limits, no LaTeX to install f
 
 **Write without fighting LaTeX**
 - The PDF updates by itself when you stop typing, and your work is saved as you go.
+- Formulas are drawn next to the code while you write them.
 - Errors are explained in plain words, and many are fixed with one button.
 - Commands, citations, labels and packages complete as you type.
 - Spelling is checked in English and Spanish.
@@ -100,4 +101,5 @@ its source code, see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 [MIT](LICENSE). Built in Rust with [GPUI](https://crates.io/crates/gpui). The
 [dictionaries](assets/diccionarios) come from LibreOffice and the [editor font](assets/fuentes) is JetBrains Mono, each
-under its own free license.
+under its own free license. Formula previews are drawn by [RaTeX](https://github.com/erweixin/RaTeX) with the KaTeX
+fonts.

@@ -38,6 +38,7 @@ Un editor de escritorio, libre y gratuito. Sin cuenta, sin límites y sin instal
 
 **Escribir sin pelearte con LaTeX**
 - El PDF se actualiza solo al dejar de escribir, y el trabajo se guarda sobre la marcha.
+- Las fórmulas se ven dibujadas junto al código mientras las escribes.
 - Los errores se explican con palabras claras, y muchos se arreglan con un botón.
 - Las órdenes, citas, etiquetas y paquetes se completan mientras escribes.
 - La ortografía se revisa en español e inglés.
@@ -100,4 +101,5 @@ Proofmark desde el código, mira [CONTRIBUTING.md](CONTRIBUTING.md) (en inglés)
 ## Licencia
 
 [MIT](LICENSE). Hecho en Rust con [GPUI](https://crates.io/crates/gpui). Los [diccionarios](assets/diccionarios) son los
-de LibreOffice y la [letra del editor](assets/fuentes) es JetBrains Mono, cada uno con su licencia libre.
+de LibreOffice y la [letra del editor](assets/fuentes) es JetBrains Mono, cada uno con su licencia libre. La vista
+previa de fórmulas la dibuja [RaTeX](https://github.com/erweixin/RaTeX) con las letras de KaTeX.
