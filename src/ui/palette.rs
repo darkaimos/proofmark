@@ -153,6 +153,7 @@ impl Workspace {
         if let Some(project) = &self.project {
             let group = t("Documento");
             add(IconName::Play, t("Compilar").into(), "build pdf", group, Some(Box::new(Compile)), Rc::new(|this, w, cx| this.compile(w, cx)));
+            add(IconName::Search, t("Buscar en todo el proyecto").into(), "reemplazar encontrar find replace texto", group, Some(Box::new(SearchProject)), Rc::new(|this, w, cx| this.open_search(w, cx)));
             add(IconName::ListChecks, t("Revisar antes de entregar").into(), "comprobar entrega fallos check review submit", group, None, Rc::new(|this, w, cx| this.start_review(w, cx)));
             add(IconName::Download, t("Exportar PDF…").into(), "guardar descargar save", group, Some(Box::new(ExportPdf)), Rc::new(|this, w, cx| this.export(w, cx)));
             add(IconName::ScanSearch, t("Ver esta línea en el PDF").into(), "ir saltar jump", group, Some(Box::new(ShowInPdf)), Rc::new(|this, w, cx| this.show_in_pdf(w, cx)));

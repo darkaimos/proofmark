@@ -47,6 +47,7 @@ A free, open source desktop editor. No account, no limits, no LaTeX to install f
 - Drop or paste images, screenshots included.
 - Add references by DOI, ISBN or arXiv number.
 - Press `Ctrl+K` to find any action, file or section.
+- Search and replace across every chapter at once.
 
 **Hand it in without surprises**
 - One check before submitting finds broken references, forgotten notes, repeated words, blurry images, text outside the
@@ -80,6 +81,7 @@ Dark, light, *Console* and *Neon*. The app itself is in English and Spanish.
 | `Ctrl+B`, `Ctrl+I`, `Ctrl+M` | Bold, italic, formula |
 | `Ctrl+Space` | Autocomplete |
 | `Ctrl+F` | Find and replace |
+| `Ctrl+Shift+F` | Find and replace in the whole project |
 | `Ctrl+E` | Export the PDF |
 | `Ctrl+N`, `Ctrl+O` | New document, open folder |
 | `Ctrl+W`, `Ctrl+Tab` | Close tab, next tab |

@@ -16,6 +16,7 @@ pub mod palette;
 pub mod pdf;
 pub mod project;
 pub mod review;
+pub mod search;
 pub mod settings;
 pub mod spell;
 pub mod synctex;

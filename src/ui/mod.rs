@@ -8,6 +8,7 @@ mod palette;
 mod past;
 mod references;
 mod review;
+mod search;
 mod table_editor;
 mod theme;
 mod viewer;
@@ -27,7 +28,7 @@ pub fn symbol_names() -> impl Iterator<Item = &'static str> {
 actions!(
     proofmark,
     [
-        Compile, Save, NewDocument, OpenFolder, ExportPdf, CloseTab, NextTab, ShowInPdf, ToggleFiles, TogglePdf, FindAction,
+        Compile, Save, NewDocument, OpenFolder, ExportPdf, CloseTab, NextTab, ShowInPdf, ToggleFiles, TogglePdf, FindAction, SearchProject, SearchClose,
         TableAccept, TableNext, TablePrevious, TableUp, TableDown, TablePaste, EditTable, PaletteUp, PaletteDown, PaletteClose, Bold, Italic, InlineMath,
         ZoomIn, ZoomOut, Quit
     ]
@@ -119,6 +120,9 @@ fn bind_keys(cx: &mut App) {
         KeyBinding::new(main!("j"), ShowInPdf, None),
         KeyBinding::new(main!("k"), FindAction, None),
         KeyBinding::new(main!("k"), FindAction, input),
+        KeyBinding::new(main!("shift-f"), SearchProject, None),
+        KeyBinding::new(main!("shift-f"), SearchProject, input),
+        KeyBinding::new("escape", SearchClose, Some("Busqueda > Input")),
         KeyBinding::new(main!("enter"), TableAccept, Some("Tabla > Input")),
         KeyBinding::new("tab", TableNext, Some("Tabla > Input")),
         KeyBinding::new("shift-tab", TablePrevious, Some("Tabla > Input")),

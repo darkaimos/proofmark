@@ -48,6 +48,7 @@ Un editor de escritorio, libre y gratuito. Sin cuenta, sin límites y sin instal
 - Arrastra o pega imágenes, capturas de pantalla incluidas.
 - Añade referencias con su DOI, ISBN o número de arXiv.
 - Pulsa `Ctrl+K` para buscar cualquier acción, archivo o sección.
+- Busca y reemplaza en todos los capítulos a la vez.
 
 **Entregar sin sorpresas**
 - Una revisión antes de entregar encuentra referencias rotas, notas olvidadas, palabras repetidas, imágenes borrosas,
@@ -81,6 +82,7 @@ Oscuro, claro, *Consola* y *Neón*. La app está en español y en inglés.
 | `Ctrl+B`, `Ctrl+I`, `Ctrl+M` | Negrita, cursiva, fórmula |
 | `Ctrl+Espacio` | Autocompletar |
 | `Ctrl+F` | Buscar y reemplazar |
+| `Ctrl+Mayús+F` | Buscar y reemplazar en todo el proyecto |
 | `Ctrl+E` | Exportar el PDF |
 | `Ctrl+N`, `Ctrl+O` | Documento nuevo, abrir carpeta |
 | `Ctrl+W`, `Ctrl+Tab` | Cerrar pestaña, siguiente pestaña |

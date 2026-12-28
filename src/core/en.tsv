@@ -590,3 +590,14 @@ Versión {}	Version {}
 Hay una versión nueva. Tienes la {}. Pulsa para verla y descargarla.	There is a new version. You have {}. Click to see and download it.
 No avisar de esta versión	Skip this version
 Todavía no hay PDF: solo se ha revisado el texto.	There is no PDF yet: only the text has been checked.
+Buscar en todo el proyecto	Search the whole project
+Reemplazar por	Replace with
+Buscar ({})	Search ({})
+Distinguir mayúsculas	Match case
+Solo palabras enteras	Whole words only
+Reemplazar todo	Replace all
+Reemplazar solo este	Replace only this one
+Escribe lo que buscas. Se mira en todos los archivos de texto del proyecto.	Type what you're looking for. Every text file in the project is searched.
+No aparece en ningún archivo.	It isn't in any file.
+Cambiado en {} sitios. Si no era lo que querías, está en Versiones.	Changed in {} places. If it wasn't what you wanted, go to Versions.
+No se ha podido cambiar: {}. Busca otra vez y prueba de nuevo.	Couldn't change: {}. Search again and retry.

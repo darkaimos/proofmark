@@ -33,6 +33,7 @@ use super::completion::{LANGUAGE, LatexCompletion, Offered, caret_after_accept};
 use super::formula::Formulas;
 use super::insert::{self, Snippet};
 use super::review::Review;
+use super::search::Search;
 use super::logo;
 use super::palette::{self, Palette};
 use super::past::{self, Past};
@@ -131,6 +132,7 @@ pub(super) enum Panel {
     Issues,
     Log,
     Review,
+    Search,
 }
 
 pub struct Workspace {
@@ -143,6 +145,7 @@ pub struct Workspace {
     pub(super) active: usize,
     pub(super) formulas: Formulas,
     pub(super) review: Review,
+    pub(super) search: Option<Search>,
     index: Rc<RefCell<Index>>,
     offered: Offered,
     build: Build,
@@ -227,6 +230,7 @@ impl Workspace {
             offered: Rc::default(),
             formulas: Formulas::default(),
             review: Review::default(),
+            search: None,
             build: Build::default(),
             panel: Panel::Closed,
             viewer,
@@ -307,6 +311,7 @@ impl Workspace {
         self.save_task = None;
         self.hide_formula(cx);
         self.review = Review::Never;
+        self.search = None;
         self.docs.clear();
         self.active = 0;
         self.project = None;
@@ -660,6 +665,7 @@ impl Workspace {
             });
         }));
         self.follow_formula(state, true, cx);
+        self.search_again(cx);
         self.save_task = Some(cx.spawn_in(window, async move |this, cx| {
             cx.background_executor().timer(AUTOSAVE).await;
             let auto = this.update_in(cx, |this, _, cx| {
@@ -1171,7 +1177,7 @@ impl Workspace {
     }
 
     /// El editor avisa de sus cambios al acabar este ciclo: antes, se compilaría lo que había.
-    fn compile_after_editing(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn compile_after_editing(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         cx.defer_in(window, |this, window, cx| {
             if this.panel == Panel::Review {
                 this.start_review(window, cx);
@@ -2423,6 +2429,7 @@ impl Workspace {
             Button::new(id).ghost().small().label(label).selected(this.panel == panel).on_click(cx.listener(
                 move |this, _, _, cx| {
                     this.panel = panel;
+                    this.search_again(cx);
                     cx.notify();
                 },
             ))
@@ -2441,6 +2448,9 @@ impl Workspace {
                     _ => t("Revisión").to_string(),
                 };
                 this.child(tab("revision", label, Panel::Review, self))
+            })
+            .when(self.search.is_some(), |this| {
+                this.child(tab("busqueda", tf("Buscar ({})", &[&self.found_count()]), Panel::Search, self))
             })
             .child(div().flex_1())
             .when(self.panel == Panel::Issues && fixable > 1, |this| {
@@ -2488,6 +2498,8 @@ impl Workspace {
                 .into_any_element()
         } else if self.panel == Panel::Review {
             self.render_review(cx)
+        } else if self.panel == Panel::Search {
+            self.render_search(cx)
         } else if self.build.issues.is_empty() {
             div()
                 .flex_1()
@@ -2501,7 +2513,7 @@ impl Workspace {
         };
 
         v_flex()
-            .h(px(if self.panel == Panel::Review { 290. } else { 210. }))
+            .h(px(if matches!(self.panel, Panel::Review | Panel::Search) { 290. } else { 210. }))
             .flex_none()
             .border_t_1()
             .border_color(theme.sidebar_border)
@@ -2942,6 +2954,8 @@ impl Render for Workspace {
             }))
             .on_action(cx.listener(|this, _: &EditTable, window, cx| this.edit_table(window, cx)))
             .on_action(cx.listener(|this, _: &FindAction, window, cx| this.toggle_palette(window, cx)))
+            .on_action(cx.listener(|this, _: &SearchProject, window, cx| this.open_search(window, cx)))
+            .on_action(cx.listener(|this, _: &SearchClose, window, cx| this.close_search(window, cx)))
             .on_action(cx.listener(|this, _: &ToggleFiles, _, cx| this.toggle_files(cx)))
             .on_action(cx.listener(|this, _: &TogglePdf, _, cx| this.toggle_pdf(cx)))
             .on_action(cx.listener(|this, _: &ShowInPdf, window, cx| this.show_in_pdf(window, cx)))
