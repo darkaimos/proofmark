@@ -35,6 +35,7 @@ use super::insert::{self, Snippet};
 use super::review::Review;
 use super::search::Search;
 use super::logo;
+use super::notes::Notes;
 use super::palette::{self, Palette};
 use super::past::{self, Past};
 use super::viewer::{Viewer, ViewerEvent};
@@ -44,6 +45,7 @@ use crate::core::engine::{self, Engine, EngineChoice, Output};
 use crate::core::i18n::{Lang, lang, set_lang, system_lang, t, tf};
 use crate::core::fixes::Fix;
 use crate::core::log::{Issue, Severity};
+use crate::core::names;
 use crate::core::outline::{self, Heading};
 use crate::core::pdf::Document;
 use crate::core::project::{self, Entry, FileKind};
@@ -146,6 +148,7 @@ pub struct Workspace {
     pub(super) formulas: Formulas,
     pub(super) review: Review,
     pub(super) search: Option<Search>,
+    pub(super) notes: Notes,
     index: Rc<RefCell<Index>>,
     offered: Offered,
     build: Build,
@@ -231,6 +234,7 @@ impl Workspace {
             formulas: Formulas::default(),
             review: Review::default(),
             search: None,
+            notes: Notes::default(),
             build: Build::default(),
             panel: Panel::Closed,
             viewer,
@@ -277,11 +281,8 @@ impl Workspace {
         let (root, file) = if path.is_dir() {
             (path, None)
         } else {
-            // Un capítulo suelto se abre dentro de su proyecto, si dice cuál es.
-            let main = std::fs::read_to_string(&path)
-                .ok()
-                .and_then(|text| project::magic(&text, "root"))
-                .and_then(|target| project::full_path(&path.parent()?.join(target)));
+            // Un capítulo suelto se abre dentro de su proyecto.
+            let main = project::owner(&path);
             let near = main.as_deref().unwrap_or(&path).parent().unwrap_or(&path);
             let root = if path.starts_with(near) { near } else { path.parent().unwrap_or(&path) };
             (root.to_path_buf(), Some(path.clone()))
@@ -312,6 +313,7 @@ impl Workspace {
         self.hide_formula(cx);
         self.review = Review::Never;
         self.search = None;
+        self.notes = Notes::default();
         self.docs.clear();
         self.active = 0;
         self.project = None;
@@ -823,6 +825,7 @@ impl Workspace {
         self.outline = outline;
         self.words = words;
         self.refresh_spelling(cx);
+        self.refresh_notes(cx);
         cx.notify();
     }
 
@@ -891,10 +894,11 @@ impl Workspace {
         }
     }
 
-    fn ask_name(
+    pub(super) fn ask_name(
         &mut self,
         title: &'static str,
         initial: &str,
+        valid: fn(&str) -> Result<&str, &'static str>,
         accept: impl Fn(&mut Self, &str, &mut Window, &mut Context<Self>) -> Result<(), String> + 'static,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -912,7 +916,7 @@ impl Workspace {
             let (input, error) = (input.clone(), error.clone());
             Rc::new(move |window: &mut Window, cx: &mut App| -> bool {
                 let name = input.read(cx).value();
-                let result = project::valid_name(&name).map_err(str::to_string).and_then(|name| {
+                let result = valid(&name).map_err(str::to_string).and_then(|name| {
                     weak.update(cx, |this, cx| accept(this, name, window, cx)).unwrap_or(Ok(()))
                 });
                 *error.borrow_mut() = result.err();
@@ -949,6 +953,7 @@ impl Workspace {
         self.ask_name(
             t("Archivo nuevo"),
             t("capitulo.tex"),
+            project::valid_name,
             move |this, name, window, cx| {
                 let name = if name.contains('.') { name.to_string() } else { format!("{name}.tex") };
                 let path = folder.join(&name);
@@ -970,6 +975,7 @@ impl Workspace {
         self.ask_name(
             t("Cambiar nombre"),
             &current,
+            project::valid_name,
             move |this, name, window, cx| {
                 let target = path.with_file_name(name);
                 if target == path {
@@ -2029,6 +2035,7 @@ impl Workspace {
                     .item(item(t("Nota al pie"), IconName::Superscript, |this, window, cx| {
                         this.insert(Snippet::Wrap("\\footnote{", "}"), window, cx)
                     }))
+                    .item(item(t("Nota para ti (Ctrl+Shift+N)"), IconName::StickyNote, |this, window, cx| this.add_note(window, cx)))
                     .separator()
                     .item(item(t("Lista numerada"), IconName::ListOrdered, |this, window, cx| {
                         this.insert(Snippet::List("enumerate"), window, cx)
@@ -2236,6 +2243,15 @@ impl Workspace {
         .size_full()
         .track_scroll(&self.outline_scroll);
 
+        let noted = self.notes.found.len();
+        let notes = uniform_list(
+            "notas",
+            noted,
+            cx.processor(|this, range: Range<usize>, _, cx| range.filter_map(|ix| this.note_row(ix, cx)).collect::<Vec<_>>()),
+        )
+        .size_full()
+        .track_scroll(&self.notes.scroll);
+
         let title = |text: &'static str| theme::heading(text, cx);
         let files = v_flex()
             .size_full()
@@ -2253,9 +2269,45 @@ impl Workspace {
             .child(div().relative().flex_1().min_h_0().child(files).vertical_scrollbar(&self.files_scroll));
         let headings = v_flex()
             .size_full()
-            .child(h_flex().h(px(38.)).flex_none().px(px(14.)).child(title(t("Esquema"))))
+            .child({
+                let tab = |id: &'static str, text: String, on: bool| {
+                    let color = if on { theme.foreground } else { theme.muted_foreground };
+                    theme::heading(&text, cx).id(id).cursor_pointer().text_color(color).hover(|s| s.text_color(theme.foreground))
+                };
+                let name = if noted == 0 { t("Notas").to_string() } else { format!("{} ({noted})", t("Notas")) };
+                h_flex()
+                    .h(px(38.))
+                    .flex_none()
+                    .pl(px(14.))
+                    .pr_2()
+                    .gap_4()
+                    .child(tab("ver-esquema", t("Esquema").to_string(), !self.notes.shown).on_click(cx.listener(|this, _, _, cx| {
+                        this.notes.shown = false;
+                        cx.notify();
+                    })))
+                    .child(tab("ver-notas", name, self.notes.shown).on_click(cx.listener(|this, _, _, cx| {
+                        this.notes.shown = true;
+                        cx.notify();
+                    })))
+                    .when(self.notes.shown, |this| {
+                        this.child(div().flex_1()).child(
+                            Button::new("nota-nueva")
+                                .ghost()
+                                .small()
+                                .icon(IconName::Plus)
+                                .tooltip(t("Nota para ti (Ctrl+Shift+N)"))
+                                .disabled(self.active_kind() != Some(FileKind::Tex))
+                                .on_click(cx.listener(|this, _, window, cx| this.add_note(window, cx))),
+                        )
+                    })
+            })
             .child(div().relative().flex_1().min_h_0().map(|this| {
-                if self.outline.is_empty() {
+                if self.notes.shown && noted > 0 {
+                    this.child(notes).vertical_scrollbar(&self.notes.scroll)
+                } else if self.notes.shown {
+                    let text = t("Apunta lo que te falta por hacer. Queda en el texto, pero no sale en el PDF.");
+                    this.child(div().px(px(14.)).text_sm().text_color(theme.muted_foreground).child(text))
+                } else if self.outline.is_empty() {
                     this.child(
                         div()
                             .px(px(14.))
@@ -2348,7 +2400,8 @@ impl Workspace {
                             .text_size(px(self.settings.font_size))
                             .context_menu({
                                 let state = doc.state.clone();
-                                move |menu, _, cx| editor_menu(menu, &state, cx)
+                                let bib = project::kind(&doc.path) == FileKind::Bib;
+                                move |menu, _, cx| editor_menu(menu, &state, bib, cx)
                             })
                             .on_paste(move |item, window, cx| {
                                 weak.update(cx, |this, cx| this.paste(item, window, cx)).unwrap_or(false)
@@ -2857,7 +2910,7 @@ impl MainMenu {
 }
 
 /// El menú del botón derecho: primero, cómo se escribe la palabra que está mal.
-fn editor_menu(mut menu: NativeMenu, state: &Entity<EditorState>, cx: &App) -> NativeMenu {
+fn editor_menu(mut menu: NativeMenu, state: &Entity<EditorState>, bib: bool, cx: &App) -> NativeMenu {
     let state = state.read(cx);
     if let Some(wrong) = state.context_menu_misspelling(cx) {
         if wrong.guesses.is_empty() {
@@ -2868,8 +2921,12 @@ fn editor_menu(mut menu: NativeMenu, state: &Entity<EditorState>, cx: &App) -> N
         }
         menu = menu.separator().menu(t("Añadir al diccionario"), Box::new(LearnSpelling)).separator();
     }
-    if table::at(&state.value(), state.context_menu_offset().unwrap_or(state.cursor())).is_some() {
+    let (text, place) = (state.value(), state.context_menu_offset().unwrap_or(state.cursor()));
+    if table::at(&text, place).is_some() {
         menu = menu.menu(t("Editar la tabla"), Box::new(EditTable)).separator();
+    }
+    if names::at(&text, place, bib).is_some() {
+        menu = menu.menu(t("Cambiar nombre en todo el proyecto…"), Box::new(RenameName)).separator();
     }
     let nothing = state.selected_range().is_empty();
     menu.menu_with_disabled(t("Cortar"), nothing, Box::new(Cut))
@@ -2953,6 +3010,8 @@ impl Render for Workspace {
                 }
             }))
             .on_action(cx.listener(|this, _: &EditTable, window, cx| this.edit_table(window, cx)))
+            .on_action(cx.listener(|this, _: &AddNote, window, cx| this.add_note(window, cx)))
+            .on_action(cx.listener(|this, _: &RenameName, window, cx| this.rename_name(window, cx)))
             .on_action(cx.listener(|this, _: &FindAction, window, cx| this.toggle_palette(window, cx)))
             .on_action(cx.listener(|this, _: &SearchProject, window, cx| this.open_search(window, cx)))
             .on_action(cx.listener(|this, _: &SearchClose, window, cx| this.close_search(window, cx)))

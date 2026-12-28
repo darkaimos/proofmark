@@ -4,7 +4,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use super::i18n::t;
-use super::outline::strip_comment;
+use super::outline::{INCLUDE, strip_comment};
 
 /// Aquí van el PDF y los archivos auxiliares, para no ensuciar la carpeta.
 pub const BUILD_DIR: &str = ".proofmark";
@@ -109,6 +109,33 @@ pub fn main_file(root: &Path, active: Option<&Path>, entries: &[Entry]) -> Optio
         .or_else(|| candidates().filter(|e| e.depth == 0).find(reads_as_main))
         .or_else(|| candidates().find(reads_as_main))
         .map(|e| e.path.clone())
+}
+
+/// El documento que incluye a un capítulo suelto: lo que este diga de sí mismo o, si no, buscando en las carpetas de encima.
+pub fn owner(chapter: &Path) -> Option<PathBuf> {
+    let text = std::fs::read_to_string(chapter).ok()?;
+    if let Some(target) = magic(&text, "root") {
+        return full_path(&chapter.parent()?.join(target));
+    }
+    if kind(chapter) != FileKind::Tex || is_main(&text) {
+        return None;
+    }
+    chapter.ancestors().skip(1).take(3).find_map(|folder| {
+        let mut files: Vec<PathBuf> = std::fs::read_dir(folder).ok()?.flatten().map(|e| e.path()).collect();
+        files.sort();
+        files.into_iter().filter(|f| kind(f) == FileKind::Tex && f.as_path() != chapter).find(|file| {
+            std::fs::read_to_string(file).is_ok_and(|text| is_main(&text) && includes(&text, folder, chapter, 0))
+        })
+    })
+}
+
+fn includes(text: &str, root: &Path, chapter: &Path, depth: usize) -> bool {
+    text.lines().flat_map(|line| INCLUDE.captures_iter(strip_comment(line))).any(|c| {
+        let name = c[1].trim();
+        let path = root.join(if name.ends_with(".tex") { name.to_string() } else { format!("{name}.tex") });
+        full_path(&path).is_some_and(|p| p == chapter)
+            || depth < 3 && std::fs::read_to_string(&path).is_ok_and(|text| includes(&text, root, chapter, depth + 1))
+    })
 }
 
 /// Ruta completa que LaTeX entienda, o `None` si no existe.
@@ -330,6 +357,28 @@ pub fn slug(text: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_loose_chapter_finds_its_document() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = full_path(dir.path()).unwrap();
+        std::fs::create_dir_all(root.join("cap/uno")).unwrap();
+        let write = |name: &str, text: &str| {
+            std::fs::write(root.join(name), text).unwrap();
+            root.join(name)
+        };
+        let main = write("tesis.tex", "\\documentclass{book}\n\\include{cap/uno}\n% \\input{cap/fuera}");
+        write("otro.tex", "\\documentclass{book}");
+        let chapter = write("cap/uno.tex", "\\input{cap/uno/dentro}\n\\input{cap/uno}");
+        let inside = write("cap/uno/dentro.tex", "Hola");
+        let loose = write("cap/fuera.tex", "Hola");
+        let told = write("cap/dicho.tex", "% !TeX root = ../otro.tex\n");
+        assert_eq!(owner(&chapter), Some(main.clone()));
+        assert_eq!(owner(&inside), Some(main.clone()));
+        assert_eq!(owner(&loose), None);
+        assert_eq!(owner(&told), Some(full_path(&root.join("cap/../otro.tex")).unwrap()));
+        assert_eq!(owner(&main), None);
+    }
 
     #[test]
     fn picks_the_file_to_compile() {

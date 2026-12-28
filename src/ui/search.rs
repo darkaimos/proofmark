@@ -148,7 +148,7 @@ impl Workspace {
     }
 
     /// Los archivos de texto del proyecto; los abiertos, con lo que se ve en el editor.
-    fn searchable(&self, cx: &App) -> Vec<(PathBuf, Option<Rope>)> {
+    pub(super) fn searchable(&self, cx: &App) -> Vec<(PathBuf, Option<Rope>)> {
         let Some(project) = &self.project else { return Vec::new() };
         let text = |path: &Path| matches!(project::kind(path), FileKind::Tex | FileKind::Bib | FileKind::Text);
         project
@@ -211,46 +211,62 @@ impl Workspace {
             }
         }
         files.retain(|_, (_, orders)| !orders.is_empty());
+        let total: usize = files.values().map(|(_, orders)| orders.len()).sum();
+        let paths: Vec<PathBuf> = files.keys().cloned().collect();
+        let change = |path: &Path, text: &str| {
+            let (total, orders) = files.get(path)?;
+            finder.replace(text, orders, *total, &new)
+        };
+        let Some(failed) = self.change_files(&paths, change, window, cx) else { return };
+        if !failed.is_empty() {
+            self.error(tf("No se ha podido cambiar: {}. Busca otra vez y prueba de nuevo.", &[&failed.join(", ")]), window, cx);
+        } else if only.is_none() {
+            let text = tf("Cambiado en {} sitios. Si no era lo que querías, está en Versiones.", &[&total]);
+            window.push_notification(Notification::success(text), cx);
+        }
+        self.look(Duration::ZERO, cx);
+        self.compile_after_editing(window, cx);
+    }
+
+    /// Cambia varios archivos, abiertos o no, y devuelve los que no se han podido. `None`: no se ha tocado nada.
+    pub(super) fn change_files(
+        &mut self,
+        paths: &[PathBuf],
+        change: impl Fn(&Path, &str) -> Option<String>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<Vec<String>> {
         // Los archivos que no están abiertos no se pueden deshacer: antes se guarda una versión de todo.
         self.save_all(cx);
         let saved = self.project.as_ref().and_then(|p| History::of(&p.root)).map(|h| h.save(history::now(), 0));
         if let Some(Err(error)) = saved {
             self.error(tf("No se pudo guardar: {}", &[&error]), window, cx);
-            return;
+            return None;
         }
-        let (mut changed, mut failed) = (0, Vec::new());
-        for (path, (total, orders)) in files {
-            let done = match self.docs.iter().find(|d| d.path == path) {
+        let mut failed = Vec::new();
+        for path in paths {
+            let done = match self.docs.iter().find(|d| d.path == *path) {
                 Some(doc) => doc.state.update(cx, |state, cx| {
                     let text = state.value();
-                    let Some(replaced) = finder.replace(&text, &orders, total, &new) else { return false };
+                    let Some(changed) = change(path, &text) else { return false };
                     let caret = state.cursor_position();
                     // Solo el trozo que cambia: al deshacer se selecciona lo que se tocó.
-                    let (range, new) = changed_part(&text, &replaced);
+                    let (range, new) = changed_part(&text, &changed);
                     state.set_selected_range(range, cx);
                     state.replace(new.to_string(), window, cx);
                     state.set_cursor_position(caret, window, cx);
                     true
                 }),
-                None => std::fs::read_to_string(&path)
+                None => std::fs::read_to_string(path)
                     .ok()
-                    .and_then(|text| finder.replace(&text, &orders, total, &new))
-                    .is_some_and(|text| project::write_atomic(&path, text.as_bytes()).is_ok()),
+                    .and_then(|text| change(path, &text))
+                    .is_some_and(|text| project::write_atomic(path, text.as_bytes()).is_ok()),
             };
-            if done {
-                changed += orders.len();
-            } else {
+            if !done {
                 failed.push(path.file_name().unwrap_or_default().to_string_lossy().into_owned());
             }
         }
-        if !failed.is_empty() {
-            self.error(tf("No se ha podido cambiar: {}. Busca otra vez y prueba de nuevo.", &[&failed.join(", ")]), window, cx);
-        } else if only.is_none() {
-            let text = tf("Cambiado en {} sitios. Si no era lo que querías, está en Versiones.", &[&changed]);
-            window.push_notification(Notification::success(text), cx);
-        }
-        self.look(Duration::ZERO, cx);
-        self.compile_after_editing(window, cx);
+        Some(failed)
     }
 
     pub(super) fn found_count(&self) -> usize {
@@ -369,7 +385,7 @@ impl Workspace {
     }
 }
 
-fn read(path: &Path) -> Option<String> {
+pub(super) fn read(path: &Path) -> Option<String> {
     std::fs::metadata(path).ok().filter(|m| m.len() <= LARGEST)?;
     std::fs::read_to_string(path).ok()
 }

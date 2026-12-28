@@ -33,7 +33,7 @@ pub fn strip_comment(line: &str) -> &str {
     line
 }
 
-static INCLUDE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\\(?:include|input|subfile)\{([^{}]+)\}").unwrap());
+pub(super) static INCLUDE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\\(?:include|input|subfile)\{([^{}]+)\}").unwrap());
 
 /// Títulos de un documento con los de sus capítulos en el lugar que les toca, y el total de palabras.
 /// `read` da el texto de un archivo; lo que no se puede leer se salta.

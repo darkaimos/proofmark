@@ -48,6 +48,8 @@ A free, open source desktop editor. No account, no limits, no LaTeX to install f
 - Add references by DOI, ISBN or arXiv number.
 - Press `Ctrl+K` to find any action, file or section.
 - Search and replace across every chapter at once.
+- Rename a label or a citation, and it changes everywhere it's used.
+- Leave notes to yourself. They're listed next to the outline and never show in the PDF.
 
 **Hand it in without surprises**
 - One check before submitting finds broken references, forgotten notes, repeated words, blurry images, text outside the
@@ -82,6 +84,8 @@ Dark, light, *Console* and *Neon*. The app itself is in English and Spanish.
 | `Ctrl+Space` | Autocomplete |
 | `Ctrl+F` | Find and replace |
 | `Ctrl+Shift+F` | Find and replace in the whole project |
+| `Ctrl+Shift+N` | Note to self |
+| `F2` | Rename the label or citation at the cursor |
 | `Ctrl+E` | Export the PDF |
 | `Ctrl+N`, `Ctrl+O` | New document, open folder |
 | `Ctrl+W`, `Ctrl+Tab` | Close tab, next tab |

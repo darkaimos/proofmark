@@ -609,3 +609,16 @@ Escribe lo que buscas. Se mira en todos los archivos de texto del proyecto.	Type
 No aparece en ningún archivo.	It isn't in any file.
 Cambiado en {} sitios. Si no era lo que querías, está en Versiones.	Changed in {} places. If it wasn't what you wanted, go to Versions.
 No se ha podido cambiar: {}. Busca otra vez y prueba de nuevo.	Couldn't change: {}. Search again and retry.
+El nombre no puede llevar espacios, comas ni \ { } [ ] % # ~ ^ $ &	The name can't contain spaces, commas or \ { } [ ] % # ~ ^ $ &
+(sin texto)	(no text)
+Hecho: quitar la nota	Done: remove the note
+Pon el cursor en una etiqueta o en una cita para cambiarle el nombre.	Place the cursor on a label or a citation to rename it.
+Cambiar el nombre de la etiqueta	Rename the label
+Cambiar la clave de la cita	Rename the citation key
+Cambiado en {} sitios.	Changed in {} places.
+Nota para ti (Ctrl+Shift+N)	Note to self (Ctrl+Shift+N)
+Notas	Notes
+Apunta lo que te falta por hacer. Queda en el texto, pero no sale en el PDF.	Write down what's left to do. It stays in the text but doesn't show in the PDF.
+Cambiar nombre en todo el proyecto…	Rename in the whole project…
+Nota para ti	Note to self
+Cambiar nombre de etiqueta o cita	Rename label or citation

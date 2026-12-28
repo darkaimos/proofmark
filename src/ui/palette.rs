@@ -144,6 +144,7 @@ impl Workspace {
                 this.insert(Snippet::Wrap("\\href{https://}{", "}"), w, cx);
             }));
             add(IconName::Superscript, t("Nota al pie").into(), "footnote", group, None, wrap("\\footnote{", "}"));
+            add(IconName::StickyNote, t("Nota para ti").into(), "comentario tarea pendiente todo comment task", group, Some(Box::new(AddNote)), Rc::new(|this, w, cx| this.add_note(w, cx)));
             add(IconName::Radical, t("Fórmula en la línea").into(), "matematicas math", group, Some(Box::new(InlineMath)), wrap("$", "$"));
             add(IconName::SquareSigma, t("Ecuación centrada").into(), "formula math", group, None, block("\\begin{equation}\n  |\n\\end{equation}"));
             add(IconName::Bold, t("Negrita").into(), "bold", group, Some(Box::new(Bold)), wrap("\\textbf{", "}"));
@@ -154,6 +155,7 @@ impl Workspace {
             let group = t("Documento");
             add(IconName::Play, t("Compilar").into(), "build pdf", group, Some(Box::new(Compile)), Rc::new(|this, w, cx| this.compile(w, cx)));
             add(IconName::Search, t("Buscar en todo el proyecto").into(), "reemplazar encontrar find replace texto", group, Some(Box::new(SearchProject)), Rc::new(|this, w, cx| this.open_search(w, cx)));
+            add(IconName::PenLine, t("Cambiar nombre de etiqueta o cita").into(), "renombrar label ref cite clave rename", group, Some(Box::new(RenameName)), Rc::new(|this, w, cx| this.rename_name(w, cx)));
             add(IconName::ListChecks, t("Revisar antes de entregar").into(), "comprobar entrega fallos check review submit", group, None, Rc::new(|this, w, cx| this.start_review(w, cx)));
             add(IconName::Download, t("Exportar PDF…").into(), "guardar descargar save", group, Some(Box::new(ExportPdf)), Rc::new(|this, w, cx| this.export(w, cx)));
             add(IconName::ScanSearch, t("Ver esta línea en el PDF").into(), "ir saltar jump", group, Some(Box::new(ShowInPdf)), Rc::new(|this, w, cx| this.show_in_pdf(w, cx)));
@@ -291,5 +293,5 @@ pub(super) fn themes() -> [(&'static str, ThemeChoice); 4] {
 
 /// Los bloques van en el cuerpo del documento aunque el cursor esté en el preámbulo o tras el final.
 pub(super) fn body_place(text: &str, snippet: &Snippet, selection: std::ops::Range<usize>) -> std::ops::Range<usize> {
-    if matches!(snippet, Snippet::Wrap(..)) { selection } else { insert::inside_body(text, selection) }
+    if matches!(snippet, Snippet::Wrap(..) | Snippet::Above(_)) { selection } else { insert::inside_body(text, selection) }
 }

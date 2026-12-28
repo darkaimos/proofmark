@@ -10,6 +10,8 @@ pub enum Snippet {
     Wrap(&'static str, &'static str),
     /// Va en sus propias líneas. `|` es el cursor y recibe la selección.
     Block(String),
+    /// Una línea propia encima de la del cursor, con la misma sangría.
+    Above(&'static str),
     /// Una línea de lista por cada línea seleccionada.
     List(&'static str),
 }
@@ -83,6 +85,12 @@ pub fn apply(text: &str, selection: Range<usize>, snippet: &Snippet) -> (Range<u
             }
             let start = selection.start + open.len();
             (selection.clone(), format!("{open}{selected}{}{close}", after_comment(selected)), start..start + selected.len())
+        }
+        Snippet::Above(start) => {
+            let line = text[..selection.start].rfind('\n').map_or(0, |i| i + 1);
+            let indent: String = text[line..].chars().take_while(|c| *c == ' ' || *c == '\t').collect();
+            let caret = line + indent.len() + start.len();
+            (line..line, format!("{indent}{start}\n"), caret..caret)
         }
         Snippet::Block(body) => block(text, selection.clone(), body, selected),
         Snippet::List(environment) => {
