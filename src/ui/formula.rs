@@ -1,12 +1,13 @@
 //! La vista previa de la fórmula en la que está el cursor.
 
 use std::ops::Range;
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
 use gpui::*;
 use gpui_component::ActiveTheme as _;
-use gpui_component::input::EditorState;
+use gpui_component::input::{EditorState, Rope};
 
 use super::workspace::Workspace;
 use crate::core::diagnose;
@@ -28,20 +29,59 @@ pub(super) struct Preview {
 #[derive(Default)]
 pub(super) struct Formulas {
     shown: Option<Preview>,
-    /// Editor y cursor de la última vez, para no repetir el trabajo.
-    seen: Option<(EntityId, usize)>,
+    /// Editor, cursor y si había selección la última vez, para no repetir el trabajo.
+    seen: Option<(EntityId, usize, bool)>,
     task: Option<Task<()>>,
+}
+
+/// Lo necesario para dibujar una fórmula sin ocupar la interfaz. Copiar un `Rope` no copia el texto.
+struct Work {
+    text: Rope,
+    path: PathBuf,
+    cursor: usize,
+    main: Option<(PathBuf, Option<Rope>)>,
+    size: f32,
+    color: [f32; 3],
+    svg: SvgRenderer,
+}
+
+type Picture = (Arc<RenderImage>, Size<Pixels>);
+
+impl Work {
+    /// Dónde está la fórmula y su dibujo, si se entiende.
+    fn run(self) -> Option<(Range<usize>, Option<Picture>)> {
+        let text = self.text.to_string();
+        let formula = math::at(&text, self.cursor).filter(|f| f.is_worth_drawing())?;
+        // Las órdenes propias suelen estar en el documento principal o en un archivo que este incluye.
+        let (main, open) = self.main.unwrap_or((self.path.clone(), None));
+        let main_text = match open {
+            Some(open) => open.to_string(),
+            None if main == self.path => text.clone(),
+            None => std::fs::read_to_string(&main).unwrap_or_default(),
+        };
+        let files = diagnose::sources(&main, &main_text);
+        let texts: Vec<&str> =
+            files.iter().filter(|(path, _)| *path != self.path).map(|(_, text)| text.as_str()).chain([text.as_str()]).collect();
+        let packages = main.parent().map(|folder| math::own_packages(folder, &texts)).unwrap_or_default();
+        let macros = Macros::read(packages.iter().map(String::as_str).chain(texts));
+        let picture = formula.draw(&macros, self.size, self.color).and_then(|drawing| {
+            let image = self.svg.render_single_frame(drawing.svg.as_bytes(), 1.0).ok()?;
+            Some((image, size(px(drawing.width), px(drawing.height))))
+        });
+        Some((formula.range, picture))
+    }
 }
 
 impl Workspace {
     /// Ha cambiado el cursor o el texto de un editor.
     pub(super) fn follow_formula(&mut self, state: &Entity<EditorState>, changed: bool, cx: &mut Context<Self>) {
         let Some(doc) = self.docs.get(self.active).filter(|d| d.state == *state) else { return };
+        let editor = state.entity_id();
         let (cursor, selecting) = {
             let state = state.read(cx);
             (state.cursor(), !state.selected_range().is_empty())
         };
-        let now = Some((state.entity_id(), cursor));
+        let now = Some((editor, cursor, selecting));
         if !changed && self.formulas.seen == now {
             return;
         }
@@ -51,46 +91,57 @@ impl Workspace {
             self.hide_formula(cx);
             return;
         }
-        let text = state.read(cx).text().to_string();
-        let Some(formula) = math::at(&text, cursor).filter(|f| f.is_worth_drawing()) else {
-            self.hide_formula(cx);
+        // Moverse por la misma fórmula no la cambia.
+        let inside = |s: &Preview| s.editor == editor && s.range.start < cursor && cursor < s.range.end;
+        if !changed && self.formulas.task.is_none() && self.formulas.shown.as_ref().is_some_and(inside) {
             return;
-        };
-        let editor = state.entity_id();
-        // La de otra fórmula no se deja puesta mientras se dibuja esta.
-        match &mut self.formulas.shown {
-            Some(shown) if shown.editor == editor && shown.range.start == formula.range.start => {
-                shown.range = formula.range.clone();
-            }
-            _ => self.drop_formula(cx),
         }
-        let main = self.main.clone().and_then(|main| Some((self.text_of(&main, cx)?, main)));
-        let (color, svg) = (Rgba::from(cx.theme().popover_foreground), cx.svg_renderer());
-        let size = self.settings.font_size * 1.35;
-        let range = formula.range.clone();
+        // El texto se pide tras la pausa: una copia por tecla, en un documento enorme, llena la memoria.
         self.formulas.task = Some(cx.spawn(async move |this, cx| {
             cx.background_executor().timer(PAUSE).await;
-            let drawn = cx
-                .background_spawn(async move {
-                    // Las órdenes propias suelen estar en el documento principal o en un archivo que este incluye.
-                    let files = main.map(|(text, main)| diagnose::sources(&main, &text)).unwrap_or_default();
-                    let macros = Macros::read(files.iter().map(|(_, text)| text.as_str()).chain([text.as_str()]));
-                    let drawing = formula.draw(&macros, size, [color.r, color.g, color.b])?;
-                    let image = svg.render_single_frame(drawing.svg.as_bytes(), 1.0).ok()?;
-                    Some((image, gpui::size(px(drawing.width), px(drawing.height))))
-                })
-                .await;
+            let Ok(Some(work)) = this.update(cx, |this, cx| this.formula_work(cursor, cx)) else { return };
+            let found = cx.background_spawn(async move { work.run() }).await;
             let _ = this.update(cx, |this, cx| {
-                // Si no se entiende, que a medio escribir es lo normal, se queda la anterior.
-                let Some((image, size)) = drawn else { return };
-                this.drop_formula(cx);
-                this.formulas.shown = Some(Preview { editor, range, image, size });
-                cx.notify();
+                this.formulas.task = None;
+                let same = |s: &Preview, range: &Range<usize>| s.editor == editor && s.range.start == range.start;
+                match found {
+                    Some((range, Some((image, size)))) => {
+                        this.drop_formula(cx);
+                        this.formulas.shown = Some(Preview { editor, range, image, size });
+                        cx.notify();
+                    }
+                    // Si no se entiende, que a medio escribir es lo normal, se queda la anterior.
+                    Some((range, None)) if this.formulas.shown.as_ref().is_some_and(|s| same(s, &range)) => {
+                        if let Some(shown) = &mut this.formulas.shown {
+                            shown.range = range;
+                        }
+                    }
+                    _ => this.hide_formula(cx),
+                }
             });
         }));
     }
 
-    fn hide_formula(&mut self, cx: &mut Context<Self>) {
+    fn formula_work(&self, cursor: usize, cx: &App) -> Option<Work> {
+        let doc = self.docs.get(self.active)?;
+        let color = Rgba::from(cx.theme().popover_foreground);
+        // El principal puede ser este mismo, otro abierto o uno del disco.
+        let main = self.main.clone().map(|path| {
+            let open = self.docs.iter().find(|d| d.path == path && path != doc.path);
+            (path, open.map(|d| d.state.read(cx).text().clone()))
+        });
+        Some(Work {
+            text: doc.state.read(cx).text().clone(),
+            path: doc.path.clone(),
+            cursor,
+            main,
+            size: self.settings.font_size * 1.35,
+            color: [color.r, color.g, color.b],
+            svg: cx.svg_renderer(),
+        })
+    }
+
+    pub(super) fn hide_formula(&mut self, cx: &mut Context<Self>) {
         self.formulas.task = None;
         if self.formulas.shown.is_some() {
             self.drop_formula(cx);

@@ -5,6 +5,7 @@
 
 use std::collections::HashMap;
 use std::ops::Range;
+use std::path::Path;
 
 /// Entornos de fórmula y cómo se le dan a RaTeX. Vacío: solo lo de dentro.
 const ENVIRONMENTS: &[(&str, &str)] = &[
@@ -169,6 +170,146 @@ fn find_close(text: &str, start: usize, close: &str) -> Option<usize> {
     nested
 }
 
+/// Órdenes de paquetes comunes que RaTeX no conoce: nombre, argumentos y equivalente.
+const PACKAGES: &[(&str, usize, &str)] = &[
+    ("mathds", 1, "\\mathbb{#1}"),
+    ("ensuremath", 1, "#1"),
+    ("xspace", 0, ""),
+    // physics
+    ("dd", 0, "\\mathrm{d}"),
+    ("dv", 2, "\\frac{\\mathrm{d}#1}{\\mathrm{d}#2}"),
+    ("pdv", 2, "\\frac{\\partial #1}{\\partial #2}"),
+    ("fdv", 2, "\\frac{\\delta #1}{\\delta #2}"),
+    ("abs", 1, "\\left\\lvert #1 \\right\\rvert"),
+    ("norm", 1, "\\left\\lVert #1 \\right\\rVert"),
+    ("eval", 1, "\\left. #1 \\right\\rvert"),
+    ("comm", 2, "\\left[ #1, #2 \\right]"),
+    ("acomm", 2, "\\left\\{ #1, #2 \\right\\}"),
+    ("expval", 1, "\\left\\langle #1 \\right\\rangle"),
+    ("ev", 1, "\\left\\langle #1 \\right\\rangle"),
+    ("mel", 3, "\\left\\langle #1 \\middle| #2 \\middle| #3 \\right\\rangle"),
+    ("vb", 1, "\\mathbf{#1}"),
+    ("va", 1, "\\vec{\\mathbf{#1}}"),
+    ("vu", 1, "\\hat{\\mathbf{#1}}"),
+    ("grad", 0, "\\boldsymbol{\\nabla}"),
+    ("curl", 0, "\\boldsymbol{\\nabla}\\times"),
+    ("laplacian", 0, "\\nabla^2"),
+    ("order", 1, "\\mathcal{O}\\left( #1 \\right)"),
+];
+
+/// Prefijos y unidades de siunitx.
+const UNITS: &[(&str, &str)] = &[
+    ("nano", "n"), ("micro", "\\mu "), ("milli", "m"), ("centi", "c"), ("deci", "d"), ("hecto", "h"), ("kilo", "k"),
+    ("mega", "M"), ("giga", "G"), ("tera", "T"), ("pico", "p"), ("femto", "f"), ("peta", "P"),
+    ("metre", "m"), ("meter", "m"), ("gram", "g"), ("kilogram", "kg"), ("second", "s"), ("minute", "min"),
+    ("hour", "h"), ("day", "d"), ("ampere", "A"), ("kelvin", "K"), ("mole", "mol"), ("candela", "cd"),
+    ("newton", "N"), ("joule", "J"), ("watt", "W"), ("pascal", "Pa"), ("bar", "bar"), ("hertz", "Hz"),
+    ("volt", "V"), ("ohm", "\\Omega "), ("coulomb", "C"), ("farad", "F"), ("henry", "H"), ("siemens", "S"),
+    ("tesla", "T"), ("weber", "Wb"), ("lumen", "lm"), ("lux", "lx"), ("becquerel", "Bq"), ("gray", "Gy"),
+    ("sievert", "Sv"), ("radian", "rad"), ("steradian", "sr"), ("electronvolt", "eV"), ("litre", "L"),
+    ("liter", "L"), ("tonne", "t"), ("decibel", "dB"), ("bit", "bit"), ("byte", "B"), ("percent", "\\%"),
+    ("celsius", "{{}^\\circ}C"), ("degreeCelsius", "{{}^\\circ}C"), ("degree", "{{}^\\circ}"), ("angstrom", "\\text{Å}"),
+];
+
+/// `\qty{5}{\metre}`, `\unit{\metre}`, `\num{5e3}`, `\ang{30}` y los nombres antiguos.
+fn siunitx(word: &str, text: &str, i: usize) -> Option<(String, usize)> {
+    let i = group(text, i, '[').map_or(i, |(_, end)| end);
+    let (first, end) = group(text, i, '{')?;
+    Some(match word {
+        "num" => (number(first), end),
+        "ang" => (format!("{}^{{\\circ}}", number(first)), end),
+        "unit" | "si" => (unit(first), end),
+        "qty" | "SI" => {
+            let (second, end) = group(text, end, '{')?;
+            (format!("{}\\,{}", number(first), unit(second)), end)
+        }
+        _ => return None,
+    })
+}
+
+fn number(text: &str) -> String {
+    let text = text.trim();
+    match text.split_once(['e', 'E']) {
+        Some((base, power)) if power.trim().parse::<i32>().is_ok() => {
+            let times = if base.trim().is_empty() { "" } else { "\\times " };
+            format!("{}{times}10^{{{}}}", number(base), power.trim())
+        }
+        _ => text.replace("+-", "\\pm ").replace(',', "{,}"),
+    }
+}
+
+fn unit(text: &str) -> String {
+    // «m/s» y «m.s^{-1}», escritas a mano.
+    if !text.contains('\\') {
+        return format!("\\mathrm{{{}}}", text.replace(['.', '~'], "\\,"));
+    }
+    let mut out = String::new();
+    let (mut power, mut below, mut joined) = (String::new(), false, false);
+    let mut i = 0;
+    while let Some(at) = text[i..].find('\\').map(|n| i + n) {
+        let word = letters(&text[at + 1..]);
+        i = at + 1 + word.len();
+        match word {
+            "per" => below = true,
+            "square" => power = "2".into(),
+            "cubic" => power = "3".into(),
+            // Van detrás de su unidad, que ya está puesta.
+            "squared" | "cubed" | "tothe" => {
+                let value = match word {
+                    "squared" => "2".to_string(),
+                    "cubed" => "3".to_string(),
+                    _ => group(text, i, '{').map_or(String::new(), |(v, end)| {
+                        i = end;
+                        v.to_string()
+                    }),
+                };
+                match out.strip_suffix("^{-1}").map(str::len) {
+                    Some(len) => {
+                        out.truncate(len);
+                        out.push_str(&format!("^{{-{value}}}"));
+                    }
+                    None => out.push_str(&format!("^{{{value}}}")),
+                }
+            }
+            _ => {
+                let symbol = UNITS.iter().find(|(name, _)| *name == word).map_or(word, |(_, symbol)| symbol);
+                if !joined && !out.is_empty() {
+                    out.push_str("\\,");
+                }
+                out.push_str(symbol);
+                // Tras un prefijo, la unidad va pegada y lleva ella la potencia.
+                joined = UNITS.iter().take(13).any(|(name, _)| *name == word);
+                if !joined {
+                    let value = std::mem::take(&mut power);
+                    match (std::mem::take(&mut below), value.is_empty()) {
+                        (true, true) => out.push_str("^{-1}"),
+                        (true, false) => out.push_str(&format!("^{{-{value}}}")),
+                        (false, false) => out.push_str(&format!("^{{{value}}}")),
+                        (false, true) => {}
+                    }
+                }
+            }
+        }
+    }
+    format!("\\mathrm{{{out}}}")
+}
+
+/// Los `.sty` del propio proyecto que carga alguno de estos textos.
+pub fn own_packages(folder: &Path, texts: &[&str]) -> Vec<String> {
+    let mut found = Vec::new();
+    for text in texts {
+        let text = without_comments(text);
+        for part in text.split("\\usepackage").skip(1) {
+            let i = group(part, 0, '[').map_or(0, |(_, end)| end);
+            let Some((names, _)) = group(part, i, '{') else { continue };
+            for name in names.split(',').map(str::trim).filter(|n| !n.is_empty()) {
+                found.extend(std::fs::read_to_string(folder.join(format!("{name}.sty"))));
+            }
+        }
+    }
+    found
+}
+
 /// Una orden definida en el documento.
 #[derive(Clone, Debug, PartialEq)]
 struct Macro {
@@ -187,14 +328,11 @@ impl Macros {
     /// Las definiciones de estos textos. La última gana, como en LaTeX.
     pub fn read<'a>(texts: impl IntoIterator<Item = &'a str>) -> Self {
         let mut all = Self::default();
-        // Órdenes de paquetes comunes que RaTeX no conoce.
-        for (name, params, body) in
-            [("mathds", 1, "\\mathbb{#1}"), ("ensuremath", 1, "#1"), ("xspace", 0, ""), ("num", 1, "#1")]
-        {
-            all.add(name, params, None, body.into(), false);
+        for (name, params, body) in PACKAGES {
+            all.add(name, *params, None, body.to_string(), true);
         }
         for text in texts {
-            all.collect(&without_comments(text));
+            all.collect(&without_comments(definitions(text)));
         }
         all
     }
@@ -302,6 +440,11 @@ impl Macros {
             let word = letters(&pending[at + 1..]);
             let after = at + 1 + word.len();
             let Some(found) = self.0.get(word).filter(|_| !word.is_empty()) else {
+                if let Some((drawn, end)) = siunitx(word, &pending, after) {
+                    out.push_str(&drawn);
+                    pending = pending[end..].to_string();
+                    continue;
+                }
                 // `\\`, `\{`… van con su carácter.
                 let extra = if word.is_empty() { pending[after..].chars().next().map_or(0, char::len_utf8) } else { 0 };
                 out.push_str(&pending[at..after + extra]);
@@ -345,6 +488,15 @@ impl Macros {
             pending = format!("{body}{gap}{rest}");
         }
     }
+}
+
+/// El trozo donde están las definiciones: casi siempre, el principio de un documento largo.
+fn definitions(text: &str) -> &str {
+    let words = ["\\newcommand", "\\renewcommand", "\\providecommand", "\\def", "\\Declare", "DocumentCommand"];
+    let Some(first) = words.iter().filter_map(|w| text.find(w)).min() else { return "" };
+    let last = words.iter().filter_map(|w| text.rfind(w)).max().unwrap_or(first);
+    // Desde el principio de la línea, por si está comentada.
+    &text[text[..first].rfind('\n').map_or(0, |n| n + 1)..paragraph_end(text, last)]
 }
 
 fn letters(text: &str) -> &str {
@@ -626,6 +778,44 @@ mod tests {
         assert_eq!(expand(r"a \\ b \% ñ"), r"a \\ b \% ñ");
         assert_eq!(macros.expand(r"\loop"), None);
         assert_eq!(macros.expand(r"\pd"), None);
+    }
+
+    #[test]
+    fn common_packages_are_understood() {
+        let macros = Macros::read([r"\newcommand{\abs}[1]{<#1>}"]);
+        let expand = |s| macros.expand(s).unwrap();
+        assert_eq!(expand(r"\qty{5,5e3}{\kilo\metre\per\second\squared}"), r"5{,}5\times 10^{3}\,\mathrm{km\,s^{-2}}");
+        assert_eq!(expand(r"\SI[a=b]{3}{m/s} x"), r"3\,\mathrm{m/s} x");
+        assert_eq!(expand(r"\unit{\per\square\centi\metre}"), r"\mathrm{cm^{-2}}");
+        assert_eq!(expand(r"\unit{\metre\tothe{4}}\ang{30}\num{1+-0.1}"), r"\mathrm{m^{4}}30^{\circ}1\pm 0.1");
+        assert_eq!(expand(r"\dv{f}{x}"), r"\frac{\mathrm{d}f}{\mathrm{d}x}");
+        // Manda la del documento.
+        assert_eq!(expand(r"\abs{x}"), "<x>");
+        for (name, params, _) in PACKAGES {
+            let f = format!("${name}{}¦$", "{x}".repeat(*params)).replacen('$', "$\\", 1);
+            assert!(name == &"xspace" || find(&f).unwrap().draw(&Macros::read([""]), 20.0, [0.0; 3]).is_some(), "{f}");
+        }
+        for (name, _) in UNITS {
+            let f = format!("$\\qty{{2}}{{\\per\\{name}}}¦$");
+            assert!(find(&f).unwrap().draw(&macros, 20.0, [0.0; 3]).is_some(), "{f}");
+        }
+    }
+
+    #[test]
+    fn the_projects_own_packages_are_read() {
+        let folder = tempfile::tempdir().unwrap();
+        std::fs::write(folder.path().join("mio.sty"), r"\newcommand{\R}{\mathbb{R}}").unwrap();
+        let found = own_packages(folder.path(), &["% \\usepackage{no}\n\\usepackage[x]{amsmath, mio}", "\\usepackage"]);
+        assert_eq!(found, [r"\newcommand{\R}{\mathbb{R}}"]);
+    }
+
+    #[test]
+    fn only_the_definitions_are_read() {
+        let text = "Hola\n% \\newcommand{\\a}{1}\n\\newcommand{\\b}[1]{\n  #1\n}\n\nAdiós $x$\n";
+        assert_eq!(definitions(text), "% \\newcommand{\\a}{1}\n\\newcommand{\\b}[1]{\n  #1\n}\n");
+        assert_eq!(definitions("Hola"), "");
+        let macros = Macros::read([text]);
+        assert_eq!(macros.expand("\\b{x}\\a").unwrap(), "\n  x\n\\a");
     }
 
     #[test]

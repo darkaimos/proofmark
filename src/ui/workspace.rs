@@ -300,6 +300,7 @@ impl Workspace {
         self.stop_build();
         self.save_or_copy(cx);
         self.save_task = None;
+        self.hide_formula(cx);
         self.docs.clear();
         self.active = 0;
         self.project = None;
