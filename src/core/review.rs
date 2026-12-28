@@ -100,6 +100,11 @@ fn mentions(line: &str) -> Vec<&str> {
         .collect()
 }
 
+// Los datos de la portada: `\newcommand{\autor}{Tu nombre}`.
+re!(DATUM, r"^\\newcommand\{\\\w+\}\{\p{Lu}");
+/// Lo que viene en una plantilla y está bien tal cual.
+const KEEP: [&str; 3] = ["\\scshape", "Lee cada pregunta", "Read each question"];
+
 /// Los renglones de ejemplo de las plantillas, por si alguno se ha quedado.
 fn samples() -> HashSet<&'static str> {
     templates::TEMPLATES
@@ -108,7 +113,11 @@ fn samples() -> HashSet<&'static str> {
         .filter(|(name, _)| name.ends_with(".tex"))
         .flat_map(|(_, text)| text.lines())
         .map(|line| strip_comment(line).trim())
+        .filter(|line| !KEEP.iter().any(|text| line.contains(text)))
         .filter(|line| {
+            if DATUM.is_match(line) {
+                return true;
+            }
             let named = ["\\title{", "\\author{"].iter().any(|c| line.starts_with(c)) || line.contains("Tu nombre") || line.contains("Your name");
             let heading = HEADING.is_match(line) || line.starts_with("\\begin{");
             !heading && !line.contains("\\newcommand") && spell::words(line).len() >= if named { 1 } else { 4 }
@@ -377,6 +386,9 @@ mod tests {
                 assert!(other.is_empty(), "{}: {other:#?}", template.id);
             }
         }
+        let data = "\\newcommand{\\autor}{Tu nombre}";
+        assert!(samples().contains(data) && !samples().contains("\\newcommand{\\autor}{Ana}"));
+        assert!(!samples().iter().any(|line| line.contains("Trabajo de fin de grado") || line.contains("Lee cada")));
         assert!(lines("\\section{Introducción}\nMi texto.\n\\section{Conclusiones}\nFin.").is_empty());
     }
 
