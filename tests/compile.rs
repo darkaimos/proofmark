@@ -62,7 +62,11 @@ fn spanish_signs_survive() {
         let folder = dir.path().join(format!("{}{lang:?}", template.id));
         let main = template.create(&folder, lang).unwrap();
         let text = std::fs::read_to_string(&main).unwrap();
-        let place = if template.id == "presentacion" { "\\centering" } else { "\\end{document}" };
+        let place = match template.id {
+            "presentacion" => "\\centering",
+            "poster" => "\\begin{frame}[t]",
+            _ => "\\end{document}",
+        };
         std::fs::write(&main, text.replacen(place, &format!("{place_a}\n\n{signs}\n\n{place_b}", place_a = if place.contains("end") { "" } else { place }, place_b = if place.contains("end") { place } else { "" }), 1)).unwrap();
         let out = build(&folder);
         assert!(out.ok, "{}: {:#?}", template.id, out.issues);

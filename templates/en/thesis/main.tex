@@ -1,0 +1,85 @@
+\documentclass[12pt,a4paper]{report}
+
+% Change your details here: they appear on the title page.
+\newcommand{\worktitle}{Title of the thesis}
+\newcommand{\student}{Your name}
+\newcommand{\supervisor}{Name of the supervisor}
+\newcommand{\degree}{Degree you are studying}
+\newcommand{\school}{University and faculty}
+\newcommand{\academicyear}{Academic year}
+
+\usepackage{iftex}
+\ifpdftex
+  \usepackage[T1]{fontenc}
+  \usepackage{lmodern}
+\else
+  \usepackage{fontspec} % Tectonic, XeLaTeX and LuaLaTeX
+\fi
+\usepackage[english]{babel}
+\usepackage[left=3cm,right=2.5cm,top=2.5cm,bottom=2.5cm]{geometry}
+\usepackage{setspace}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{caption}
+\usepackage{fancyhdr}
+\usepackage{microtype}
+\usepackage[hidelinks]{hyperref}
+
+\onehalfspacing
+\setlength{\headheight}{15pt}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\nouppercase{\leftmark}}
+\fancyhead[R]{\thepage}
+
+\begin{document}
+
+\begin{titlepage}
+  \centering
+  {\Large \school\par}
+  \vspace{0.4cm}
+  {\large \degree\par}
+  \vspace{4cm}
+  {\large\scshape Thesis\par}
+  \vspace{0.8cm}
+  {\Huge\bfseries \worktitle\par}
+  \vfill
+  {\large \textbf{Author:} \student\par}
+  \vspace{0.2cm}
+  {\large \textbf{Supervisor:} \supervisor\par}
+  \vspace{1cm}
+  {\large \academicyear\par}
+\end{titlepage}
+
+\pagenumbering{roman}
+
+\chapter*{Abstract}
+
+Sum up the work in one paragraph: the problem, how you approached it and what you achieved.
+
+\medskip
+\noindent\textbf{Keywords:} first, second, third.
+
+\tableofcontents
+\listoffigures
+\listoftables
+
+\cleardoublepage
+\pagenumbering{arabic}
+
+% Each chapter is in its own file.
+\include{chapters/introduction}
+\include{chapters/background}
+\include{chapters/methods}
+\include{chapters/results}
+\include{chapters/conclusions}
+
+\bibliographystyle{plain}
+\bibliography{references}
+\addcontentsline{toc}{chapter}{\bibname}
+
+\appendix
+\include{chapters/appendix}
+
+\end{document}

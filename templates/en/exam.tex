@@ -1,0 +1,65 @@
+\documentclass[11pt,a4paper,addpoints]{exam}
+
+\usepackage{iftex}
+\ifpdftex
+  \usepackage[T1]{fontenc}
+  \usepackage{lmodern}
+\else
+  \usepackage{fontspec} % Tectonic, XeLaTeX and LuaLaTeX
+\fi
+\usepackage[english]{babel}
+\usepackage[margin=2.3cm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{microtype}
+
+% Remove the % from the next line to show the solutions.
+%\printanswers
+
+\pagestyle{headandfoot}
+\firstpageheader{Course}{\textbf{Unit 1 exam}}{\today}
+\runningheader{Course}{}{Unit 1 exam}
+\footer{}{\thepage\ of \numpages}{}
+
+\begin{document}
+
+\noindent
+Name: \hrulefill\quad Group: \underline{\hspace{2cm}}\quad Mark: \underline{\hspace{1.5cm}} / \numpoints
+
+\bigskip
+\noindent
+Read each question carefully. The reasoning counts, not just the result.
+
+\begin{questions}
+
+\question[2]
+Solve the equation $x^2 - 5x + 6 = 0$.
+\begin{solution}[4cm]
+  $x = 2$ and $x = 3$.
+\end{solution}
+
+\question
+Consider the function $f(x) = x^3 - 3x$.
+\begin{parts}
+  \part[1] Find its derivative.
+  \begin{solution}[2.5cm]
+    $f'(x) = 3x^2 - 3$.
+  \end{solution}
+  \part[2] Say at which points it is zero and what they are.
+  \begin{solution}[4cm]
+    It is zero at $x = -1$, which is a maximum, and at $x = 1$, which is a minimum.
+  \end{solution}
+\end{parts}
+
+\question[1]
+Which of these numbers is prime?
+\begin{choices}
+  \choice 21
+  \choice 27
+  \CorrectChoice 29
+  \choice 33
+\end{choices}
+
+\end{questions}
+
+\end{document}

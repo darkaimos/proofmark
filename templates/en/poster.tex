@@ -1,0 +1,102 @@
+\documentclass{beamer}
+
+\usepackage{iftex}
+\ifpdftex
+  \usepackage[T1]{fontenc}
+  \usepackage{lmodern}
+\else
+  \usepackage{fontspec} % Tectonic, XeLaTeX and LuaLaTeX
+\fi
+\usepackage[english]{babel}
+\usepackage[orientation=portrait,size=a0,scale=1.9]{beamerposter}
+\usepackage{booktabs}
+
+\definecolor{accent}{HTML}{5B3FA8}
+\usecolortheme[named=accent]{structure}
+\setbeamertemplate{navigation symbols}{}
+\setbeamertemplate{itemize items}[circle]
+\setbeamertemplate{caption}[numbered]
+\setbeamercolor{block title}{bg=accent,fg=white}
+\setbeamercolor{block body}{bg=accent!7}
+\setbeamerfont{block title}{size=\Large,series=\bfseries}
+\setbeamersize{text margin left=4cm,text margin right=4cm}
+\setbeamertemplate{block begin}{%
+  \begin{beamercolorbox}[wd=\textwidth,sep=1cm]{block title}
+    \usebeamerfont{block title}\strut\insertblocktitle
+  \end{beamercolorbox}\nointerlineskip
+  \begin{beamercolorbox}[wd=\textwidth,sep=1.4cm]{block body}}
+\setbeamertemplate{block end}{\end{beamercolorbox}\vspace{2cm}}
+
+\title{Title of the poster in one or two lines}
+\author{Your name}
+\institute{School or department}
+
+\begin{document}
+
+\begin{frame}[t]
+  \vspace{2cm}
+  \begin{beamercolorbox}[wd=\textwidth,sep=2.5cm,center]{block title}
+    {\Huge\bfseries \inserttitle\par}
+    \vspace{0.8cm}
+    {\Large \insertauthor\par}
+    \vspace{0.3cm}
+    {\large \insertinstitute\par}
+  \end{beamercolorbox}
+  \vspace{2cm}
+
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{0.485\textwidth}
+      \begin{block}{Introduction}
+        Why the topic is interesting and which question you answer. Three or four sentences at most.
+      \end{block}
+
+      \begin{block}{Objectives}
+        \begin{itemize}
+          \item What you wanted to find out
+          \item What you wanted to build or check
+        \end{itemize}
+      \end{block}
+
+      \begin{block}{Method}
+        How you did it, better with a diagram than with text.
+
+        \vspace{2cm}
+        % Replace the box with your picture: \includegraphics[width=\textwidth]{diagram}
+        \centering
+        \fbox{\parbox[c][30cm][c]{0.94\textwidth}{\centering Your diagram goes here}}
+      \end{block}
+    \end{column}
+
+    \begin{column}{0.485\textwidth}
+      \begin{block}{Results}
+        The most important part, nice and big. People walking by will read this.
+
+        \vspace{2cm}
+        \centering
+        \renewcommand{\arraystretch}{1.5}
+        \setlength{\tabcolsep}{1.2cm}
+        \begin{tabular}{lrr}
+          \toprule
+          Test   & Before & After \\
+          \midrule
+          First  & 12.4   & 9.1   \\
+          Second & 15.0   & 10.3  \\
+          \bottomrule
+        \end{tabular}
+      \end{block}
+
+      \begin{block}{Conclusions}
+        \begin{enumerate}
+          \item The answer to your question
+          \item What can be done from here
+        \end{enumerate}
+      \end{block}
+
+      \begin{block}{More information}
+        Your email, a web address and who you want to thank.
+      \end{block}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\end{document}

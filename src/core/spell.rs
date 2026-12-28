@@ -150,15 +150,16 @@ fn own_file() -> Option<PathBuf> {
     Some(dirs::config_dir()?.join("Proofmark").join("diccionario.txt"))
 }
 
-/// Entornos cuyo contenido no es texto.
+/// Entornos cuyo contenido no es texto, o está en otro idioma que el del documento.
 const SKIP_ENV: &[&str] = &[
     "equation", "align", "gather", "multline", "eqnarray", "displaymath", "math", "flalign", "alignat", "verbatim",
     "lstlisting", "minted", "comment", "tikzpicture", "filecontents", "Verbatim", "axis", "pspicture",
+    "otherlanguage",
 ];
 /// Entornos con argumentos que no son texto.
 const ARG_ENV: &[&str] = &[
     "tabular", "tabularx", "tabulary", "longtable", "minipage", "multicols", "wrapfigure", "columns", "column",
-    "thebibliography", "adjustbox", "spacing", "otherlanguage", "subfigure",
+    "thebibliography", "adjustbox", "spacing", "subfigure", "beamercolorbox",
 ];
 /// Órdenes en las que ningún argumento es texto.
 const SKIP_ALL: &[&str] = &[
@@ -172,6 +173,7 @@ const SKIP_ALL: &[&str] = &[
     "DeclareUnicodeCharacter", "DeclareMathOperator", "ensuremath", "hyphenation", "setlist", "sisetup", "SI", "qty",
     "num", "unit", "ce", "lstinline", "mintinline", "tikz", "index", "gls", "Gls", "acrshort", "acrlong", "rowcolor",
     "cellcolor", "arraystretch", "stepcounter", "refstepcounter", "newcounter", "newlength", "email", "foreignlanguage",
+    "addcontentsline", "usebeamerfont", "usebeamercolor",
 ];
 /// Órdenes cuyo primer argumento no es texto y los demás sí.
 const SKIP_FIRST: &[&str] = &["href", "textcolor", "colorbox", "multicolumn", "multirow", "parbox", "raisebox", "makebox", "resizebox", "scalebox", "hyperref"];
@@ -394,7 +396,8 @@ El $x$ de \(alfa\) y \[beta\] con $$gama$$ final.
 \begin{tabular}{lcr} celda & otra \\ \end{tabular}
 \includegraphics[width=2cm]{foto.png}\href{http://a.es}{enlace}
 Vivo en Zaidín, Vergeles. PDF GitHub a1 main.tex yo@casa.es y/o canci\'on ma\~{n}ana físico-químico d'accord \verb|codigo| ya
-\begin{frame}{Portada}\end{frame}
+\begin{frame}{Portada}\end{frame}\begin{otherlanguage}{english} English \end{otherlanguage}
+\addcontentsline{toc}{chapter}{Anexo}
 \end{document}";
         assert_eq!(
             found(text),

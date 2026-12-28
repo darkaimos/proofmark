@@ -1,0 +1,68 @@
+\documentclass[11pt,a4paper,addpoints]{exam}
+
+\usepackage{iftex}
+\ifpdftex
+  \usepackage[T1]{fontenc}
+  \usepackage{lmodern}
+\else
+  \usepackage{fontspec} % Tectonic, XeLaTeX y LuaLaTeX
+\fi
+\usepackage[spanish,es-noshorthands]{babel}
+\usepackage[margin=2.3cm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{microtype}
+
+% Quita el % de la línea siguiente para que salgan las soluciones.
+%\printanswers
+
+\pointpoints{punto}{puntos}
+\renewcommand{\solutiontitle}{\noindent\textbf{Solución:}\enspace}
+
+\pagestyle{headandfoot}
+\firstpageheader{Asignatura}{\textbf{Examen del tema 1}}{\today}
+\runningheader{Asignatura}{}{Examen del tema 1}
+\footer{}{\thepage\ de \numpages}{}
+
+\begin{document}
+
+\noindent
+Nombre: \hrulefill\quad Grupo: \underline{\hspace{2cm}}\quad Nota: \underline{\hspace{1.5cm}} / \numpoints
+
+\bigskip
+\noindent
+Lee cada pregunta con calma. Se valora el planteamiento, no solo el resultado.
+
+\begin{questions}
+
+\question[2]
+Resuelve la ecuación $x^2 - 5x + 6 = 0$.
+\begin{solution}[4cm]
+  $x = 2$ y $x = 3$.
+\end{solution}
+
+\question
+Sea la función $f(x) = x^3 - 3x$.
+\begin{parts}
+  \part[1] Calcula su derivada.
+  \begin{solution}[2.5cm]
+    $f'(x) = 3x^2 - 3$.
+  \end{solution}
+  \part[2] Di en qué puntos se anula y qué son.
+  \begin{solution}[4cm]
+    Se anula en $x = -1$, que es un máximo, y en $x = 1$, que es un mínimo.
+  \end{solution}
+\end{parts}
+
+\question[1]
+¿Cuál de estos números es primo?
+\begin{choices}
+  \choice 21
+  \choice 27
+  \CorrectChoice 29
+  \choice 33
+\end{choices}
+
+\end{questions}
+
+\end{document}

@@ -26,7 +26,7 @@ A free, open source desktop editor. No account, no limits, no LaTeX to install f
    - **Windows**: download `proofmark-windows-x64-setup.exe` and open it. It doesn't need administrator rights. If you'd
      rather not install anything, use the ZIP instead.
    - **Linux**: download the ZIP, unzip it and open `proofmark`.
-2. Pick a template, or import a ZIP from Overleaf or another editor.
+2. Pick a template (thesis, article, lab report, exam, poster, slides, CV…), or import a ZIP from Overleaf or another editor.
 3. The first time, Proofmark offers to download [Tectonic](https://tectonic-typesetting.github.io) (10–21 MB), which
    turns LaTeX into PDF. If you already have TeX Live or MiKTeX, you can use that instead.
 

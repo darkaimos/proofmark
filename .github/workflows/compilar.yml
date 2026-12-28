@@ -66,6 +66,13 @@ jobs:
           perl -0pi -e "s/^version = \"[^\"]*\"/version = \"$v\"/m" Cargo.toml
           perl -0pi -e "s/(name = \"proofmark\"\r?\nversion = )\"[^\"]*\"/\$1\"$v\"/" Cargo.lock
       - run: cargo test --locked
+      # Con el mismo Tectonic que descarga la app: a su colección le pueden faltar paquetes que TeX Live sí tiene.
+      - name: Compilar cada plantilla con Tectonic
+        if: runner.os == 'Linux'
+        run: |
+          v=$(sed -n 's/^.*const VERSION: &str = "\(.*\)";$/\1/p' src/core/install.rs)
+          curl -fsSL --retry 3 "https://github.com/tectonic-typesetting/tectonic/releases/download/tectonic%40$v/tectonic-$v-x86_64-unknown-linux-musl.tar.gz" | tar xz -C /tmp
+          PROOFMARK_TECTONIC=/tmp/tectonic cargo test --locked --test compile -- --ignored --nocapture every_template
       - run: cargo build --release --locked
       - name: Empaquetar
         shell: bash

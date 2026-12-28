@@ -18,6 +18,10 @@ fn icon(id: &str) -> IconName {
     match id {
         "articulo" => IconName::FileText,
         "memoria" => IconName::BookOpen,
+        "tfg" => IconName::GraduationCap,
+        "laboratorio" => IconName::FlaskConical,
+        "examen" => IconName::ListChecks,
+        "poster" => IconName::Image,
         "cv" => IconName::User,
         "presentacion" => IconName::Presentation,
         "apuntes" => IconName::Sigma,
@@ -25,6 +29,11 @@ fn icon(id: &str) -> IconName {
         _ => IconName::File,
     }
 }
+
+/// Anchuras de la columna de recientes, la de plantillas y el hueco entre ambas.
+const SIDE: f32 = 260.;
+const NEW: f32 = 684.;
+const GAP: f32 = 56.;
 
 impl Workspace {
     pub(super) fn render_welcome(&mut self, window: &Window, cx: &mut Context<Self>) -> impl IntoElement {
@@ -44,7 +53,8 @@ impl Workspace {
             let active = ix == selected;
             h_flex()
                 .id(("plantilla", ix))
-                .w(px(300.))
+                .w(px(220.))
+                .flex_none()
                 .p_3()
                 .gap_3()
                 .items_start()
@@ -75,12 +85,27 @@ impl Workspace {
         });
 
         let create = v_flex()
+            .flex_1()
+            .min_w_0()
             .gap_2()
-            .child(div().text_sm().font_semibold().child(t("Nombre del documento")))
+            .child(
+                h_flex()
+                    .justify_between()
+                    .gap_4()
+                    .child(div().flex_none().text_sm().font_semibold().child(t("Nombre del documento")))
+                    .child(
+                        div()
+                            .min_w_0()
+                            .truncate()
+                            .text_xs()
+                            .text_color(theme.muted_foreground)
+                            .child(tf("Se guarda en {}", &[&short(&location)])),
+                    ),
+            )
             .child(
                 h_flex()
                     .gap_2()
-                    .child(div().w(px(420.)).child(Input::new(&self.name_input)))
+                    .child(div().flex_1().min_w_0().child(Input::new(&self.name_input)))
                     .child(
                         Button::new("crear")
                             .primary()
@@ -90,17 +115,11 @@ impl Workspace {
             )
             .when_some(self.create_error.clone(), |this, error| {
                 this.child(div().text_sm().text_color(theme.danger).child(error))
-            })
-            .child(
-                div()
-                    .text_sm()
-                    .text_color(theme.muted_foreground)
-                    .child(tf("Se guarda en {}", &[&short(&location)])),
-            );
+            });
 
         let returning = !recent.is_empty();
         let side = v_flex()
-            .w(px(260.))
+            .w(px(SIDE))
             .flex_none()
             .gap_4()
             .child(
@@ -149,8 +168,28 @@ impl Workspace {
                 )
             });
 
+        // Siempre a la vista, por muchas plantillas que haya o pequeña que sea la ventana.
+        let create = h_flex()
+            .flex_none()
+            .w_full()
+            .justify_center()
+            .px(px(40.))
+            .py_3()
+            .border_t_1()
+            .border_color(theme.sidebar_border)
+            .bg(theme.sidebar)
+            .child(
+                h_flex()
+                    .w(px(SIDE + GAP + NEW))
+                    .max_w_full()
+                    .gap(px(GAP))
+                    .when(returning, |this| this.child(div().flex_none().w(px(SIDE))))
+                    .child(create)
+                    .when(!returning, |this| this.child(div().flex_none().w(px(SIDE)))),
+            );
+
         let logo = super::logo::view(48., window, cx);
-        div()
+        let content = div()
             .id("bienvenida")
             // Soltar una carpeta o un .tex lo abre.
             .on_drop(cx.listener(|this, paths: &ExternalPaths, window, cx| {
@@ -164,7 +203,8 @@ impl Workspace {
             })).flex_1().min_h_0().overflow_y_scrollbar().child(
             h_flex().w_full().justify_center().items_start().px(px(40.)).py(px(36.)).child({
                 let new = v_flex()
-                    .w(px(612.))
+                    .flex_1()
+                    .min_w_0()
                     .gap_5()
                     .child(
                         h_flex().gap_4().child(logo).child(
@@ -178,12 +218,12 @@ impl Workspace {
                                 ),
                         ),
                     )
-                    .child(h_flex().flex_wrap().items_stretch().gap_3().children(cards))
-                    .child(create);
+                    .child(h_flex().flex_wrap().items_stretch().gap_3().children(cards));
                 // Quien ya tiene documentos casi siempre viene a seguir con uno.
-                let row = h_flex().flex_wrap().items_start().gap(px(56.));
+                let row = h_flex().w(px(SIDE + GAP + NEW)).max_w_full().items_start().gap(px(GAP));
                 if returning { row.child(side).child(new) } else { row.child(new).child(side) }
             }),
-        )
+        );
+        v_flex().flex_1().min_h_0().child(content).child(create)
     }
 }

@@ -1,0 +1,94 @@
+\documentclass[12pt,a4paper]{report}
+
+% Cambia aquí tus datos: salen en la portada.
+\newcommand{\titulo}{Título del trabajo}
+\newcommand{\autor}{Tu nombre}
+\newcommand{\tutor}{Nombre del tutor}
+\newcommand{\grado}{Grado en lo que estudias}
+\newcommand{\centro}{Universidad y facultad}
+\newcommand{\curso}{Curso académico}
+
+\usepackage{iftex}
+\ifpdftex
+  \usepackage[T1]{fontenc}
+  \usepackage{lmodern}
+\else
+  \usepackage{fontspec} % Tectonic, XeLaTeX y LuaLaTeX
+\fi
+\usepackage[english,spanish,es-tabla,es-noshorthands]{babel}
+\usepackage[left=3cm,right=2.5cm,top=2.5cm,bottom=2.5cm]{geometry}
+\usepackage{setspace}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{caption}
+\usepackage{fancyhdr}
+\usepackage{microtype}
+\usepackage[hidelinks]{hyperref}
+
+\onehalfspacing
+\setlength{\headheight}{15pt}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\nouppercase{\leftmark}}
+\fancyhead[R]{\thepage}
+
+\begin{document}
+
+\begin{titlepage}
+  \centering
+  {\Large \centro\par}
+  \vspace{0.4cm}
+  {\large \grado\par}
+  \vspace{4cm}
+  {\large\scshape Trabajo de fin de grado\par}
+  \vspace{0.8cm}
+  {\Huge\bfseries \titulo\par}
+  \vfill
+  {\large \textbf{Autor:} \autor\par}
+  \vspace{0.2cm}
+  {\large \textbf{Tutor:} \tutor\par}
+  \vspace{1cm}
+  {\large \curso\par}
+\end{titlepage}
+
+\pagenumbering{roman}
+
+\chapter*{Resumen}
+
+Resume el trabajo en un párrafo: el problema, cómo lo has abordado y qué has conseguido.
+
+\medskip
+\noindent\textbf{Palabras clave:} primera, segunda, tercera.
+
+\begin{otherlanguage}{english}
+\chapter*{Abstract}
+
+The same summary, in English.
+
+\medskip
+\noindent\textbf{Keywords:} first, second, third.
+\end{otherlanguage}
+
+\tableofcontents
+\listoffigures
+\listoftables
+
+\cleardoublepage
+\pagenumbering{arabic}
+
+% Cada capítulo está en su propio archivo.
+\include{capitulos/introduccion}
+\include{capitulos/estado}
+\include{capitulos/metodologia}
+\include{capitulos/resultados}
+\include{capitulos/conclusiones}
+
+\bibliographystyle{plain}
+\bibliography{bibliografia}
+\addcontentsline{toc}{chapter}{\bibname}
+
+\appendix
+\include{capitulos/anexo}
+
+\end{document}

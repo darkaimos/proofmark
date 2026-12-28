@@ -1,0 +1,102 @@
+\documentclass{beamer}
+
+\usepackage{iftex}
+\ifpdftex
+  \usepackage[T1]{fontenc}
+  \usepackage{lmodern}
+\else
+  \usepackage{fontspec} % Tectonic, XeLaTeX y LuaLaTeX
+\fi
+\usepackage[spanish,es-tabla,es-noshorthands]{babel}
+\usepackage[orientation=portrait,size=a0,scale=1.9]{beamerposter}
+\usepackage{booktabs}
+
+\definecolor{acento}{HTML}{5B3FA8}
+\usecolortheme[named=acento]{structure}
+\setbeamertemplate{navigation symbols}{}
+\setbeamertemplate{itemize items}[circle]
+\setbeamertemplate{caption}[numbered]
+\setbeamercolor{block title}{bg=acento,fg=white}
+\setbeamercolor{block body}{bg=acento!7}
+\setbeamerfont{block title}{size=\Large,series=\bfseries}
+\setbeamersize{text margin left=4cm,text margin right=4cm}
+\setbeamertemplate{block begin}{%
+  \begin{beamercolorbox}[wd=\textwidth,sep=1cm]{block title}
+    \usebeamerfont{block title}\strut\insertblocktitle
+  \end{beamercolorbox}\nointerlineskip
+  \begin{beamercolorbox}[wd=\textwidth,sep=1.4cm]{block body}}
+\setbeamertemplate{block end}{\end{beamercolorbox}\vspace{2cm}}
+
+\title{Título del póster en una o dos líneas}
+\author{Tu nombre}
+\institute{Centro o departamento}
+
+\begin{document}
+
+\begin{frame}[t]
+  \vspace{2cm}
+  \begin{beamercolorbox}[wd=\textwidth,sep=2.5cm,center]{block title}
+    {\Huge\bfseries \inserttitle\par}
+    \vspace{0.8cm}
+    {\Large \insertauthor\par}
+    \vspace{0.3cm}
+    {\large \insertinstitute\par}
+  \end{beamercolorbox}
+  \vspace{2cm}
+
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{0.485\textwidth}
+      \begin{block}{Introducción}
+        Por qué es interesante el tema y qué pregunta respondes. Tres o cuatro frases como mucho.
+      \end{block}
+
+      \begin{block}{Objetivos}
+        \begin{itemize}
+          \item Qué querías averiguar
+          \item Qué querías construir o comprobar
+        \end{itemize}
+      \end{block}
+
+      \begin{block}{Método}
+        Cómo lo has hecho, mejor con un esquema que con texto.
+
+        \vspace{2cm}
+        % Cambia el recuadro por tu imagen: \includegraphics[width=\textwidth]{esquema}
+        \centering
+        \fbox{\parbox[c][30cm][c]{0.94\textwidth}{\centering Aquí va tu esquema}}
+      \end{block}
+    \end{column}
+
+    \begin{column}{0.485\textwidth}
+      \begin{block}{Resultados}
+        Lo más importante, bien grande. Quien pase por delante leerá esto.
+
+        \vspace{2cm}
+        \centering
+        \renewcommand{\arraystretch}{1.5}
+        \setlength{\tabcolsep}{1.2cm}
+        \begin{tabular}{lrr}
+          \toprule
+          Prueba  & Antes & Después \\
+          \midrule
+          Primera & 12,4  & 9,1     \\
+          Segunda & 15,0  & 10,3    \\
+          \bottomrule
+        \end{tabular}
+      \end{block}
+
+      \begin{block}{Conclusiones}
+        \begin{enumerate}
+          \item La respuesta a tu pregunta
+          \item Lo que se puede hacer a partir de aquí
+        \end{enumerate}
+      \end{block}
+
+      \begin{block}{Más información}
+        Tu correo, una dirección web y a quién agradeces la ayuda.
+      \end{block}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\end{document}

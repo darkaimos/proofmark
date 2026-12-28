@@ -26,7 +26,7 @@ Un editor de escritorio, libre y gratuito. Sin cuenta, sin límites y sin instal
    - **Windows**: descarga `proofmark-windows-x64-setup.exe` y ábrelo. No necesita permisos de administrador. Si prefieres
      no instalar nada, usa el ZIP.
    - **Linux**: descarga el ZIP, descomprímelo y abre `proofmark`.
-2. Elige una plantilla o importa un ZIP de Overleaf o de otro editor.
+2. Elige una plantilla (TFG, artículo, práctica, examen, póster, diapositivas, currículum…) o importa un ZIP de Overleaf o de otro editor.
 3. La primera vez, Proofmark ofrece descargar [Tectonic](https://tectonic-typesetting.github.io) (10–21 MB), que
    convierte el LaTeX en PDF. Si ya tienes TeX Live o MiKTeX, puedes usarlo en su lugar.
 

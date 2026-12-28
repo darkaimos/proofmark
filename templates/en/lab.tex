@@ -1,0 +1,91 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage{iftex}
+\ifpdftex
+  \usepackage[T1]{fontenc}
+  \usepackage{lmodern}
+\else
+  \usepackage{fontspec} % Tectonic, XeLaTeX and LuaLaTeX
+\fi
+\usepackage[english]{babel}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{caption}
+\usepackage{enumitem}
+\usepackage{microtype}
+\usepackage[hidelinks]{hyperref}
+
+\begin{document}
+
+\begin{center}
+  {\LARGE\bfseries Title of the experiment\par}
+  \medskip
+  \begin{tabular}{rl@{\qquad}rl}
+    \textbf{Course:} & Name   & \textbf{Authors:} & Your name \\
+    \textbf{Group:}  & Number & \textbf{Date:}    & \today    \\
+  \end{tabular}
+\end{center}
+\hrule
+\bigskip
+
+\section{Objectives}
+
+\begin{itemize}
+  \item What you want to measure or check in this experiment.
+  \item What you want to learn to use.
+\end{itemize}
+
+\section{Theory}
+
+The background needed to understand the experiment. For example, the period of a pendulum of length $L$ is
+\begin{equation}
+  T = 2\pi \sqrt{\frac{L}{g}}.
+  \label{eq:period}
+\end{equation}
+
+\section{Equipment}
+
+\begin{itemize}[nosep]
+  \item First instrument, with its precision.
+  \item Second instrument.
+\end{itemize}
+
+\section{Procedure}
+
+\begin{enumerate}
+  \item First step, just as it was done.
+  \item Second step.
+\end{enumerate}
+
+\section{Results}
+
+The measurements are in table~\ref{tab:measurements}. From equation~\eqref{eq:period} we get
+\[
+  g = \frac{4\pi^2 L}{T^2}.
+\]
+
+\begin{table}[htbp]
+  \centering
+  \caption{Measurements of the period}
+  \label{tab:measurements}
+  \begin{tabular}{rrr}
+    \toprule
+    $L$ (m) & $T$ (s) & $g$ (m/s$^2$) \\
+    \midrule
+    0.50    & 1.42    & 9.79          \\
+    1.00    & 2.01    & 9.77          \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\section{Discussion}
+
+Compare the result with the expected value and explain where the difference may come from.
+
+\section{Conclusions}
+
+Answer the initial objectives in a few lines.
+
+\end{document}
