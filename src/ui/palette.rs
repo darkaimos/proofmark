@@ -160,7 +160,7 @@ impl Workspace {
             add(IconName::Download, t("Exportar PDF…").into(), "guardar descargar save", group, Some(Box::new(ExportPdf)), Rc::new(|this, w, cx| this.export(w, cx)));
             add(IconName::FileOutput, t("Exportar a Word…").into(), "docx guardar documento save export", group, None, Rc::new(|this, w, cx| this.export_word(w, cx)));
             add(IconName::ScanSearch, t("Ver esta línea en el PDF").into(), "ir saltar jump", group, Some(Box::new(ShowInPdf)), Rc::new(|this, w, cx| this.show_in_pdf(w, cx)));
-            add(IconName::RotateCcwClock, t("Versiones anteriores").into(), "historial recuperar deshacer history restore", group, None, Rc::new(|this, w, cx| this.show_past(w, cx)));
+            add(IconName::RotateCcwClock, t("Versiones anteriores").into(), "historial recuperar deshacer cambios marcados tutor comparar history restore changes diff", group, None, Rc::new(|this, w, cx| this.show_past(w, cx)));
             let root = project.root.clone();
             add(IconName::FilePlus, t("Archivo nuevo").into(), "capitulo crear new", group, None, Rc::new(move |this, w, cx| this.new_file(root.clone(), w, cx)));
             add(IconName::House, t("Volver al inicio").into(), "menu principal pantalla cerrar salir home start", group, None, Rc::new(|this, w, cx| this.new_document(w, cx)));

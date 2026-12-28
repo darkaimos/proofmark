@@ -1,5 +1,8 @@
 //! Versiones anteriores: qué ha cambiado desde cada una y cómo recuperarla.
 
+use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
+
 use gpui::prelude::FluentBuilder as _;
 use gpui::*;
 use gpui_component::button::{Button, ButtonVariants as _};
@@ -10,10 +13,11 @@ use gpui_component::{
 };
 use gpui_kit_assets::IconName;
 
+use super::word::Working;
 use super::workspace::Workspace;
 use crate::core::history::{self, History, Mark, Version};
 use crate::core::i18n::{t, tf};
-use crate::core::project;
+use crate::core::{marked, project};
 
 /// Entre dos versiones guardadas mientras se escribe.
 pub(super) const EVERY: u64 = 5 * 60;
@@ -107,6 +111,60 @@ impl Workspace {
                 past.lines = history::differences(&old, &String::from_utf8_lossy(&now).replace("\r\n", "\n"));
             }
         }
+        cx.notify();
+    }
+
+    /// Un PDF con lo que ha cambiado desde la versión elegida.
+    fn mark_changes(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.save_all(cx);
+        let (Some(main), Some(past), Some(project)) = (self.main_file(), &self.past, &self.project) else {
+            self.error(t("Ningún archivo .tex del proyecto tiene \\documentclass."), window, cx);
+            return;
+        };
+        let Some(engine) = self.engine.clone() else {
+            self.error(t("Para esto hace falta el motor de LaTeX. Pulsa «Compilar» y te ayudará a instalarlo."), window, cx);
+            return;
+        };
+        let (Some((version, _)), Some(history)) = (past.versions.get(past.selected).cloned(), History::of(&project.root)) else { return };
+        let name = project.root.file_name().unwrap_or_default().to_string_lossy().into_owned();
+        let folder = dirs::document_dir().unwrap_or_else(|| project.root.clone());
+        let cancel = Arc::new(AtomicBool::new(false));
+        self.working = Some(Working::cancellable(t("Marcando los cambios…"), &cancel));
+        let work = cx.background_executor().spawn(async move { marked::marked(&engine, &history, &version, &main, &cancel) });
+        cx.spawn_in(window, async move |this, cx| {
+            let result = work.await;
+            let asked = this.update_in(cx, |this, window, cx| {
+                this.working = None;
+                cx.notify();
+                match result {
+                    Ok(None) => None,
+                    Ok(Some(done)) => Some((cx.prompt_for_new_path(&folder, Some(&format!("{name} - {}.pdf", t("cambios")))), done)),
+                    Err(error) => {
+                        this.error(format!("{error:#}"), window, cx);
+                        None
+                    }
+                }
+            });
+            let Ok(Some((answer, done))) = asked else { return };
+            let answer = answer.await;
+            let _ = this.update_in(cx, |this, window, cx| match answer {
+                Ok(Ok(Some(mut target))) => {
+                    if target.extension().is_none() {
+                        target.set_extension("pdf");
+                    }
+                    match project::write_atomic(&target, &done.pdf) {
+                        Ok(()) => {
+                            let text = tf("Guardado. Palabras añadidas: {}. Quitadas: {}. Pulsa aquí para abrirlo.", &[&done.added, &done.removed]);
+                            window.push_notification(Notification::success(text).on_click(move |_, _, cx| cx.open_with_system(&target)), cx);
+                        }
+                        Err(error) => this.error(tf("No se pudo guardar: {}", &[&error]), window, cx),
+                    }
+                }
+                Ok(Err(error)) => this.error(tf("No se pudo abrir el selector: {}", &[&error]), window, cx),
+                _ => {}
+            });
+        })
+        .detach();
         cx.notify();
     }
 
@@ -224,6 +282,15 @@ impl Workspace {
                     .border_color(theme.sidebar_border)
                     .bg(theme.sidebar)
                     .child(div().flex_1().text_sm().child(t("Cambios desde entonces")))
+                    .child(
+                        Button::new("marcar")
+                            .small()
+                            .outline()
+                            .label(t("PDF con los cambios"))
+                            .tooltip(t("Lo añadido en azul y lo quitado tachado en rojo, para enseñárselo a quien te revisa"))
+                            .disabled(past.changed.is_empty() || self.working.is_some())
+                            .on_click(cx.listener(|this, _, window, cx| this.mark_changes(window, cx))),
+                    )
                     .when(several, |this| {
                         this.child(Button::new("recuperar-uno").small().outline().label(t("Recuperar este archivo")).on_click(
                             cx.listener(|this, _, window, cx| this.recover(false, window, cx)),

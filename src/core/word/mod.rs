@@ -12,6 +12,7 @@ use anyhow::{Context as _, Result, bail};
 
 pub use export::{Exported, export};
 pub use import::{Imported, import};
+pub(super) use numbers::flatten;
 
 use super::i18n::{t, tf};
 use super::{engine, install};

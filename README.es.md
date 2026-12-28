@@ -22,6 +22,11 @@ Un editor de escritorio, libre y gratuito. Sin cuenta, sin límites y sin instal
 
 ## Novedades
 
+**En versión previa, llega con la 0.4**
+- Un PDF con tus cambios marcados, para enseñárselo a quien te revisa.
+
+Ya puedes [probar la versión previa](https://github.com/darkaimos/proofmark/releases).
+
 **0.3**
 - Abre un documento de Word o LibreOffice como LaTeX, y guarda tu trabajo como documento de Word.
 
@@ -51,7 +56,7 @@ Un editor de escritorio, libre y gratuito. Sin cuenta, sin límites y sin instal
    - **Windows**: descarga `proofmark-windows-x64-setup.exe` y ábrelo. No necesita permisos de administrador. Si prefieres
      no instalar nada, usa el ZIP.
    - **Linux**: descarga el ZIP, descomprímelo y abre `proofmark`.
-2. Elige una plantilla (TFG, artículo, práctica, examen, póster, diapositivas, currículum…) o importa un ZIP de Overleaf o de otro editor.
+2. Elige una plantilla (TFG, artículo, práctica, examen, póster, diapositivas, currículum…) o importa un ZIP de Overleaf o de otro editor, o un documento de Word.
 3. La primera vez, Proofmark ofrece descargar [Tectonic](https://tectonic-typesetting.github.io) (10–21 MB), que
    convierte el LaTeX en PDF. Si ya tienes TeX Live o MiKTeX, puedes usarlo en su lugar.
 
@@ -94,6 +99,7 @@ Un editor de escritorio, libre y gratuito. Sin cuenta, sin límites y sin instal
 **Tener tu trabajo a salvo, y tuyo**
 - Tus documentos son archivos normales en tu equipo, que cualquier otro editor puede abrir.
 - Se guarda una versión cada pocos minutos: puedes ver qué ha cambiado y volver atrás.
+- Saca un PDF que marca lo añadido y lo quitado desde cualquiera de esas versiones *(versión previa)*.
 - Con doble clic en el PDF vas a ese punto del código.
 
 | Editor de tablas | Buscador de acciones |

@@ -116,7 +116,7 @@ fn a_whole_document_goes_to_word() {
     std::fs::write(dir.join("cap/dos.tex"), DOS).unwrap();
     image::RgbImage::from_pixel(80, 50, image::Rgb([30, 90, 200])).save(dir.join("foto.png")).unwrap();
     let target = dir.join("salida.docx");
-    let done = word::export(&word::pandoc().unwrap(), Some(&engine()), &dir.join("main.tex"), &target).unwrap();
+    let done = word::export(&word::pandoc().unwrap(), Some(&engine()), &dir.join("main.tex"), &target, &Arc::default()).unwrap();
     let text = text_of(&target);
     println!("{text}");
     assert_eq!(done.missing, 1);
@@ -139,7 +139,7 @@ fn every_template_goes_to_word_and_back() {
             let dir = dir.join("doc");
             template.create(&dir, lang).unwrap();
             let target = dir.join("salida.docx");
-            let done = word::export(&pandoc, Some(&engine()), &dir.join("main.tex"), &target).unwrap();
+            let done = word::export(&pandoc, Some(&engine()), &dir.join("main.tex"), &target, &Arc::default()).unwrap();
             assert_eq!(done.missing, 0, "{}", template.id);
             let text = text_of(&target);
             assert!(!text.contains("PMK") && !text.trim().is_empty(), "{}: {text}", template.id);

@@ -210,9 +210,12 @@ impl Workspace {
             }),
             cx.on_app_quit(|this, cx| {
                 this.stop_build();
+                if let Some(working) = &this.working {
+                    working.cancel();
+                }
                 this.save_or_copy(cx);
                 // Un momento para que la compilación en marcha reciba la señal y no quede suelta.
-                let pause = cx.background_executor().timer(Duration::from_millis(150));
+                let pause = cx.background_executor().timer(Duration::from_millis(250));
                 async move { pause.await }
             }),
         ];
@@ -220,6 +223,9 @@ impl Workspace {
         window.on_window_should_close(cx, move |_, cx| {
             let _ = weak.update(cx, |this, cx| {
                 this.stop_build();
+                if let Some(working) = &this.working {
+                    working.cancel();
+                }
                 this.save_or_copy(cx);
             });
             true

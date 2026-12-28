@@ -76,6 +76,7 @@ jobs:
           v=$(sed -n 's/^    version: "\(.*\)",$/\1/p' src/core/install.rs | tail -1)
           curl -fsSL --retry 3 "https://github.com/jgm/pandoc/releases/download/$v/pandoc-$v-linux-amd64.tar.gz" | tar xz -C /tmp
           PROOFMARK_TECTONIC=/tmp/tectonic PROOFMARK_PANDOC=/tmp/pandoc-$v/bin/pandoc cargo test --locked --test word -- --ignored
+          PROOFMARK_TECTONIC=/tmp/tectonic cargo test --locked --test marked -- --ignored
       - run: cargo build --release --locked
       - name: Empaquetar
         shell: bash

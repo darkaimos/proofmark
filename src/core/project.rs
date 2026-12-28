@@ -111,6 +111,32 @@ pub fn main_file(root: &Path, active: Option<&Path>, entries: &[Entry]) -> Optio
         .map(|e| e.path.clone())
 }
 
+/// Copia los archivos del proyecto, hasta `limit` bytes en total.
+pub fn copy_to(root: &Path, target: &Path, limit: u64) -> std::io::Result<()> {
+    std::fs::create_dir_all(target)?;
+    let mut left = limit;
+    for entry in scan(root) {
+        let Ok(inside) = entry.path.strip_prefix(root) else { continue };
+        let to = target.join(inside);
+        let size = std::fs::metadata(&entry.path).map_or(0, |m| m.len());
+        if entry.is_dir {
+            std::fs::create_dir_all(&to)?;
+        } else if size <= left {
+            left -= size;
+            to.parent().map(std::fs::create_dir_all).transpose()?;
+            // Uno que no se pueda leer no estropea los demás.
+            let _ = std::fs::copy(&entry.path, to);
+        }
+    }
+    Ok(())
+}
+
+/// El primer documento principal que haya en la carpeta.
+pub fn main_in(root: &Path) -> Option<PathBuf> {
+    let files = scan(root).into_iter().filter(|e| !e.is_dir && kind(&e.path) == FileKind::Tex).map(|e| e.path);
+    files.into_iter().find(|path| std::fs::read_to_string(path).is_ok_and(|text| is_main(&text)))
+}
+
 /// El documento que incluye a un capítulo suelto: lo que este diga de sí mismo o, si no, buscando en las carpetas de encima.
 pub fn owner(chapter: &Path) -> Option<PathBuf> {
     let text = std::fs::read_to_string(chapter).ok()?;

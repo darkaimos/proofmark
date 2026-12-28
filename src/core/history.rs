@@ -51,7 +51,7 @@ impl History {
         Some(Self::at(root, &base))
     }
 
-    fn at(root: &Path, base: &Path) -> Self {
+    pub fn at(root: &Path, base: &Path) -> Self {
         Self { root: root.to_path_buf(), dir: base.join(hash(root.to_string_lossy().as_bytes())) }
     }
 
@@ -118,6 +118,12 @@ impl History {
 
     pub fn text(&self, version: &Version, file: &str) -> Option<String> {
         self.bytes(version, file).map(|b| String::from_utf8_lossy(&b).replace("\r\n", "\n"))
+    }
+
+    /// Cómo se llama un archivo en las versiones.
+    pub fn name(&self, path: &Path) -> Option<String> {
+        let inside = path.strip_prefix(&self.root).ok()?;
+        Some(inside.components().map(|c| c.as_os_str().to_string_lossy()).collect::<Vec<_>>().join("/"))
     }
 
     /// Archivos de esa versión que ahora son distintos o no están.

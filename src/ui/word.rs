@@ -2,13 +2,15 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::time::Duration;
 
+use gpui::prelude::FluentBuilder as _;
 use gpui::*;
+use gpui_component::button::{Button, ButtonVariants as _};
 use gpui_component::notification::Notification;
 use gpui_component::spinner::Spinner;
-use gpui_component::{ActiveTheme as _, WindowExt as _, h_flex, v_flex};
+use gpui_component::{ActiveTheme as _, Sizable as _, WindowExt as _, h_flex, v_flex};
 
 use super::workspace::Workspace;
 use crate::core::i18n::{t, tf};
@@ -20,6 +22,24 @@ pub(super) struct Working {
     text: &'static str,
     /// De 0 a 1, si se sabe.
     progress: Option<f32>,
+    /// Para dejarlo a medias.
+    cancel: Option<Arc<AtomicBool>>,
+}
+
+impl Working {
+    pub(super) fn cancellable(text: &'static str, cancel: &Arc<AtomicBool>) -> Self {
+        Self { text, progress: None, cancel: Some(cancel.clone()) }
+    }
+
+    pub(super) fn cancel(&self) {
+        if let Some(cancel) = &self.cancel {
+            cancel.store(true, Ordering::Relaxed);
+        }
+    }
+
+    pub(super) fn on(text: &'static str) -> Self {
+        Self { text, progress: None, cancel: None }
+    }
 }
 
 #[derive(Clone)]
@@ -88,7 +108,7 @@ impl Workspace {
         if self.working.is_some() {
             return;
         }
-        self.working = Some(Working { text: t("Descargando Pandoc…"), progress: Some(0.0) });
+        self.working = Some(Working { text: t("Descargando Pandoc…"), progress: Some(0.0), cancel: None });
         let shared = Arc::new(AtomicU32::new(0));
         let progress = shared.clone();
         let work = cx.background_executor().spawn(async move {
@@ -126,7 +146,7 @@ impl Workspace {
     }
 
     fn import_word(&mut self, pandoc: PathBuf, file: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
-        self.working = Some(Working { text: t("Pasando el documento a LaTeX…"), progress: None });
+        self.working = Some(Working::on(t("Pasando el documento a LaTeX…")));
         let work = cx.background_executor().spawn(async move { word::import(&pandoc, &file, &documents_dir()) });
         cx.spawn_in(window, async move |this, cx| {
             let result = work.await;
@@ -173,9 +193,11 @@ impl Workspace {
 
     fn write_word(&mut self, pandoc: PathBuf, main: PathBuf, target: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
         self.save_all(cx);
-        self.working = Some(Working { text: t("Pasando el documento a Word…"), progress: None });
+        let cancel = Arc::new(AtomicBool::new(false));
+        // Al cerrar la app: los dibujos se compilan aparte.
+        self.working = Some(Working::cancellable(t("Pasando el documento a Word…"), &cancel));
         let (engine, to) = (self.engine.clone(), target.clone());
-        let work = cx.background_executor().spawn(async move { word::export(&pandoc, engine.as_ref(), &main, &to) });
+        let work = cx.background_executor().spawn(async move { word::export(&pandoc, engine.as_ref(), &main, &to, &cancel) });
         cx.spawn_in(window, async move |this, cx| {
             let result = work.await;
             let _ = this.update_in(cx, |this, window, cx| {
@@ -211,9 +233,10 @@ impl Workspace {
     }
 
     /// Una tarjeta abajo, en el centro, mientras dura.
-    pub(super) fn render_working(&self, cx: &App) -> Option<AnyElement> {
+    pub(super) fn render_working(&self, cx: &Context<Self>) -> Option<AnyElement> {
         let working = self.working.as_ref()?;
         let theme = cx.theme();
+        let marking = self.past.is_some() && working.cancel.is_some();
         let bar = working.progress.map(|value| {
             h_flex()
                 .gap_3()
@@ -233,7 +256,14 @@ impl Workspace {
             .border_color(theme.border)
             .bg(theme.popover)
             .shadow_lg()
-            .child(h_flex().gap_3().child(Spinner::new().color(theme.primary)).child(div().text_sm().child(working.text)))
+            .child(h_flex().gap_3().child(Spinner::new().color(theme.primary)).child(div().text_sm().child(working.text)).when(marking, |this| {
+                this.child(Button::new("dejarlo").ghost().small().label(t("Cancelar")).on_click(cx.listener(|this, _, _, cx| {
+                    if let Some(working) = &this.working {
+                        working.cancel();
+                    }
+                    cx.notify();
+                })))
+            }))
             .children(bar);
         Some(div().absolute().bottom(px(48.)).left_0().right_0().flex().justify_center().child(card).into_any_element())
     }

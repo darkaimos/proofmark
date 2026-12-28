@@ -3,6 +3,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::{Arc, LazyLock};
 use std::sync::atomic::AtomicBool;
+use std::time::Duration;
 
 use anyhow::{Result, bail};
 use regex::Regex;
@@ -28,7 +29,7 @@ pub struct Exported {
 }
 
 /// Guarda el documento como `.docx`. `main` tiene que estar guardado en el disco.
-pub fn export(pandoc: &Path, engine: Option<&Engine>, main: &Path, target: &Path) -> Result<Exported> {
+pub fn export(pandoc: &Path, engine: Option<&Engine>, main: &Path, target: &Path, cancel: &Arc<AtomicBool>) -> Result<Exported> {
     let root = main.parent().unwrap_or(Path::new("."));
     let source = numbers::flatten(main);
     if !source.contains("\\documentclass") {
@@ -46,7 +47,7 @@ pub fn export(pandoc: &Path, engine: Option<&Engine>, main: &Path, target: &Path
 
     let mut missing = 0;
     let mut images = Vec::new();
-    let drawn = drawings(&doc, engine, root, temp.path());
+    let drawn = drawings(&doc, engine, root, temp.path(), cancel);
     for ix in 0..doc.drawings.len() {
         match drawn.get(ix).cloned().flatten() {
             Some((path, inches)) => images.push((format!("pmk-dibujo-{ix}"), path, Some(inches))),
@@ -157,24 +158,13 @@ fn numeric(doc: &Prepared) -> Option<bool> {
 }
 
 /// Compila los dibujos de TikZ, uno por página, y los pasa a imagen.
-fn drawings(doc: &Prepared, engine: Option<&Engine>, root: &Path, temp: &Path) -> Vec<Option<(PathBuf, f32)>> {
+fn drawings(doc: &Prepared, engine: Option<&Engine>, root: &Path, temp: &Path, cancel: &Arc<AtomicBool>) -> Vec<Option<(PathBuf, f32)>> {
     let Some(engine) = engine.filter(|_| !doc.drawings.is_empty()) else { return Vec::new() };
     let work = temp.join("dibujos");
     // Una copia: así no se ensucia el proyecto, y los datos y paquetes propios siguen a mano.
-    let mut left = 60_000_000u64;
-    for entry in project::scan(root) {
-        let Ok(inside) = entry.path.strip_prefix(root) else { continue };
-        let size = std::fs::metadata(&entry.path).map_or(0, |m| m.len());
-        if entry.is_dir {
-            let _ = std::fs::create_dir_all(work.join(inside));
-        } else if size < 5_000_000 && size <= left {
-            left -= size;
-            let to = work.join(inside);
-            let _ = to.parent().map(std::fs::create_dir_all);
-            let _ = std::fs::copy(&entry.path, to);
-        }
+    if project::copy_to(root, &work, 60_000_000).is_err() {
+        return Vec::new();
     }
-    let _ = std::fs::create_dir_all(&work);
     // La bibliografía no pinta nada aquí, y obligaría a llamar a otros programas.
     static REFERENCES: LazyLock<Regex> =
         LazyLock::new(|| Regex::new(r"\\usepackage\s*(?:\[[^\]]*\])?\s*\{(?:biblatex|natbib|cleveref)\}|\\(?:addbibresource|bibliographystyle)\s*\{[^{}]*\}").unwrap());
@@ -191,7 +181,7 @@ fn drawings(doc: &Prepared, engine: Option<&Engine>, root: &Path, temp: &Path) -
     if std::fs::write(&main, text).is_err() {
         return Vec::new();
     }
-    let pdf = engine::compile(engine, &main, &Arc::new(AtomicBool::new(false)), &Arc::default()).ok().and_then(|out| out.pdf);
+    let pdf = engine::compile_within(engine, &main, Duration::from_secs(120), cancel).ok().and_then(|out| out.pdf);
     let Some(document) = pdf.and_then(|bytes| Document::open(bytes).ok()) else { return Vec::new() };
     // Con un error a mitad, las páginas ya no corresponden a los dibujos.
     if document.sizes.len() != doc.drawings.len() {

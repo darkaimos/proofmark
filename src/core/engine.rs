@@ -70,6 +70,26 @@ pub struct Output {
     pub elapsed: Duration,
 }
 
+/// Como `compile`, pero se rinde al pasar `limit`: algunos errores dejan a LaTeX dando vueltas para siempre.
+pub fn compile_within(engine: &Engine, main: &Path, limit: Duration, cancel: &Arc<AtomicBool>) -> Result<Output> {
+    let stop = Arc::new(AtomicBool::new(false));
+    let (done, finished) = std::sync::mpsc::channel::<()>();
+    let (outer, inner) = (cancel.clone(), stop.clone());
+    std::thread::spawn(move || {
+        let started = Instant::now();
+        // Se despierta solo si aún no ha acabado.
+        while let Err(std::sync::mpsc::RecvTimeoutError::Timeout) = finished.recv_timeout(Duration::from_millis(100)) {
+            if outer.load(Ordering::Relaxed) || started.elapsed() > limit {
+                inner.store(true, Ordering::Relaxed);
+                break;
+            }
+        }
+    });
+    let out = compile(engine, main, &stop, &Arc::default());
+    drop(done);
+    out
+}
+
 /// Bloquea hasta terminar: hay que llamarla desde un hilo de trabajo.
 ///
 /// `downloads` cuenta los archivos que Tectonic va bajando.

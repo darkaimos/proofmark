@@ -22,6 +22,11 @@ A free, open source desktop editor. No account, no limits, no LaTeX to install f
 
 ## What's new
 
+**In preview, coming in 0.4**
+- A PDF with your changes marked, to show whoever reviews your work.
+
+You can already [try the preview](https://github.com/darkaimos/proofmark/releases).
+
 **0.3**
 - Open a Word or LibreOffice document as LaTeX, and save your work as a Word document.
 
@@ -51,7 +56,7 @@ A free, open source desktop editor. No account, no limits, no LaTeX to install f
    - **Windows**: download `proofmark-windows-x64-setup.exe` and open it. It doesn't need administrator rights. If you'd
      rather not install anything, use the ZIP instead.
    - **Linux**: download the ZIP, unzip it and open `proofmark`.
-2. Pick a template (thesis, article, lab report, exam, poster, slides, CV…), or import a ZIP from Overleaf or another editor.
+2. Pick a template (thesis, article, lab report, exam, poster, slides, CV…), or import a ZIP from Overleaf or another editor, or a Word document.
 3. The first time, Proofmark offers to download [Tectonic](https://tectonic-typesetting.github.io) (10–21 MB), which
    turns LaTeX into PDF. If you already have TeX Live or MiKTeX, you can use that instead.
 
@@ -93,6 +98,7 @@ A free, open source desktop editor. No account, no limits, no LaTeX to install f
 **Keep your work safe and yours**
 - Your documents are ordinary files on your computer, which any other editor can open.
 - Earlier versions are saved every few minutes, so you can see what changed and go back.
+- Make a PDF that marks what you've added and removed since any of those versions *(preview)*.
 - Double-click the PDF to jump to that point in the code.
 
 | Table editor | Action finder |
