@@ -260,8 +260,10 @@ impl Viewer {
     /// Dibuja en segundo plano lo que falte cerca de la vista.
     fn paint_missing(&mut self, visible: std::ops::Range<usize>, pixel_scale: f32, cx: &mut Context<Self>) {
         let Some(document) = self.document.clone() else { return };
-        // Se guardan unas pocas páginas alrededor; el resto liberaría cientos de megas.
-        let (from, to) = (visible.start.saturating_sub(4), visible.end + 4);
+        // Se guardan unas pocas páginas alrededor, menos cuanto más grandes; el resto serían cientos de megas.
+        let (w, h) = document.sizes.get(visible.start).copied().unwrap_or((1.0, 1.0));
+        let keep = if w * h * pixel_scale * pixel_scale > 8e6 { 1 } else { 4 };
+        let (from, to) = (visible.start.saturating_sub(keep), visible.end + keep);
         self.forget(|page, _| page < from || page >= to, cx);
         if self.painting.is_some() {
             return;

@@ -38,7 +38,7 @@ static INCLUDE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\\(?:include|inp
 /// Títulos de un documento con los de sus capítulos en el lugar que les toca, y el total de palabras.
 /// `read` da el texto de un archivo; lo que no se puede leer se salta.
 pub fn project(main: &Path, read: &dyn Fn(&Path) -> Option<String>) -> (Vec<(PathBuf, Heading)>, usize) {
-    let (mut found, mut words, mut own) = (Vec::new(), 0, Own::new());
+    let (mut found, mut words, mut own) = (Vec::new(), 0, Own::default());
     collect(main, main.parent().unwrap_or(main), read, 0, &mut own, &mut found, &mut words);
     let min = found.iter().map(|(_, h)| h.level).min().unwrap_or(0);
     for (_, heading) in &mut found {
@@ -74,8 +74,19 @@ fn collect(
     }
 }
 
-/// Órdenes del propio documento que hacen de título, como `\\newcommand{\\apartado}[1]{\\section{#1}}`.
-type Own = std::collections::HashMap<String, u8>;
+/// Lo que se va sabiendo del documento al leer sus archivos en orden.
+#[derive(Default)]
+struct Own {
+    /// Órdenes propias que hacen de título, como `\\newcommand{\\apartado}[1]{\\section{#1}}`.
+    commands: std::collections::HashMap<String, u8>,
+    /// Preguntas de un examen (clase `exam`) contadas hasta ahora.
+    questions: usize,
+    /// Un póster no tiene secciones: sus partes son los bloques.
+    poster: bool,
+}
+
+static QUESTION: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\\question(?:\[[^\]]*\])?(?:\s+|$)|\\titledquestion\{").unwrap());
+static BLOCK: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\\begin\{(?:alert|example)?block\}(?:<[^>]*>)?\s*\{").unwrap());
 
 static DEFINITION: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"\\(?:(?:re|provide)?newcommand|(?:New|Renew|Provide)DocumentCommand|def|titleformat|titlespacing)\*?\s*\{?\s*\\([A-Za-z]+)").unwrap()
@@ -95,6 +106,7 @@ fn level_of(name: &str) -> Option<u8> {
 
 fn raw_headings(text: &str, own: &mut Own) -> Vec<Heading> {
     let mut found = Vec::new();
+    own.poster |= text.lines().any(|l| strip_comment(l).contains("{beamerposter}"));
     for (row, line) in text.lines().enumerate() {
         let line = strip_comment(line);
         // Definir una orden no es usarla.
@@ -102,28 +114,53 @@ fn raw_headings(text: &str, own: &mut Own) -> Vec<Heading> {
             let rest = &line[c.get(0).unwrap().end()..];
             let level = HEADING.captures(rest).filter(|h| rest[h.get(0).unwrap().end()..].contains("#1"));
             if let Some(level) = level.and_then(|h| level_of(&h[1])) {
-                own.insert(c[1].to_string(), level);
+                own.commands.insert(c[1].to_string(), level);
             }
             continue;
         }
         let mut add = |level: u8, open: usize| {
             if let Some(title) = braced(&line[open..]) {
-                let title = COMMAND.replace_all(title, "").replace(['{', '}', '$'], "").trim().to_string();
+                let title = plain(title);
                 if !title.is_empty() {
                     found.push(Heading { level, title, line: row as u32 });
                 }
             }
         };
         for c in ANY.captures_iter(line) {
-            if let Some(level) = level_of(&c[1]).or_else(|| own.get(&c[1]).copied()) {
+            if let Some(level) = level_of(&c[1]).or_else(|| own.commands.get(&c[1]).copied()) {
                 add(level, c.get(0).unwrap().end() - 1);
             }
         }
         for m in FRAME.find_iter(line) {
             add(3, m.end() - 1);
         }
+        if own.poster {
+            for m in BLOCK.find_iter(line) {
+                add(4, m.end() - 1);
+            }
+        }
+        for m in QUESTION.find_iter(line) {
+            own.questions += 1;
+            let rest = &line[m.end()..];
+            // El enunciado suele ir en la línea siguiente.
+            let words = if m.as_str().ends_with('{') {
+                braced(&line[m.end() - 1..]).unwrap_or(rest)
+            } else if rest.trim().is_empty() {
+                strip_comment(text.lines().nth(row + 1).unwrap_or_default())
+            } else {
+                rest
+            };
+            let title = plain(words);
+            let title = format!("{}. {}", own.questions, if title.is_empty() { "…" } else { &title });
+            found.push(Heading { level: 3, title, line: row as u32 });
+        }
     }
     found
+}
+
+/// El texto sin órdenes ni llaves.
+fn plain(text: &str) -> String {
+    COMMAND.replace_all(text, "").replace(['{', '}', '$'], "").trim().to_string()
 }
 
 /// Contenido de `{…}` teniendo en cuenta llaves anidadas.
@@ -167,7 +204,7 @@ mod tests {
     #[test]
     fn finds_headings_with_nested_braces() {
         let text = "\\section{Uno \\textbf{dos}}\n% \\section{no}\n\\subsection*[c]{Tres}\n100\\% \\section{Cuatro}";
-        let h = raw_headings(text, &mut Own::new());
+        let h = raw_headings(text, &mut Own::default());
         assert_eq!(h.len(), 3);
         assert_eq!((h[0].level, h[0].title.as_str(), h[0].line), (2, "Uno dos", 0));
         assert_eq!((h[1].level, h[1].title.as_str(), h[1].line), (3, "Tres", 2));
@@ -177,8 +214,18 @@ mod tests {
     #[test]
     fn own_commands_can_be_headings() {
         let text = "\\newcommand{\\apartado}[1]{\\section{#1}}\n\\renewcommand{\\section}[1]{\\textbf{#1}}\n\\apartado{Uno}\n\\section{Dos}\n\\textbf{\\apartado{Tres}}";
-        let titles: Vec<_> = raw_headings(text, &mut Own::new()).into_iter().map(|h| (h.level, h.title, h.line)).collect();
+        let titles: Vec<_> = raw_headings(text, &mut Own::default()).into_iter().map(|h| (h.level, h.title, h.line)).collect();
         assert_eq!(titles, [(2, "Uno".to_string(), 2), (2, "Dos".to_string(), 3), (2, "Tres".to_string(), 4)]);
+    }
+
+    #[test]
+    fn questions_and_poster_blocks_are_listed() {
+        let titles = |text: &str| raw_headings(text, &mut Own::default()).into_iter().map(|h| (h.title, h.line)).collect::<Vec<_>>();
+        let exam = "\\begin{questions}\n\\question[2]\nResuelve $x=1$.\n\\question ¿Por qué?\n% \\question no\n\\titledquestion{Tema}[1]\n\\questionlabel\n\\question";
+        assert_eq!(titles(exam), [("1. Resuelve x=1.".into(), 1), ("2. ¿Por qué?".into(), 3), ("3. Tema".into(), 5), ("4. …".into(), 7)]);
+        let block = "\\begin{block}{Método}";
+        assert_eq!(titles(block), []);
+        assert_eq!(titles(&format!("\\usepackage[size=a0]{{beamerposter}}\n{block}")), [("Método".into(), 1)]);
     }
 
     #[test]

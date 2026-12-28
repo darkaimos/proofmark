@@ -20,6 +20,8 @@ use super::i18n::{t, tf};
 
 /// Límite de lado: más allá las tarjetas gráficas no admiten la textura.
 const MAX_SIDE: f32 = 8000.0;
+/// Un póster A0 muy ampliado ocuparía más de un giga; pasado este tamaño (unos 100 MB) se estira la imagen.
+const MAX_PIXELS: f32 = 24e6;
 
 pub struct Document {
     pdf: Pdf,
@@ -211,7 +213,7 @@ impl Document {
     fn draw(&self, page: usize, scale: f32) -> Option<Bitmap> {
         let page = self.pdf.pages().get(page)?;
         let (w, h) = page.render_dimensions();
-        let scale = scale.min(MAX_SIDE / w.max(h));
+        let scale = scale.min(MAX_SIDE / w.max(h)).min((MAX_PIXELS / (w * h)).sqrt());
         let pixmap = hayro::render(
             page,
             &RenderCache::new(),
