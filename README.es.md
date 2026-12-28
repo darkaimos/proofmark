@@ -49,6 +49,10 @@ Un editor de escritorio, libre y gratuito. Sin cuenta, sin límites y sin instal
 - Añade referencias con su DOI, ISBN o número de arXiv.
 - Pulsa `Ctrl+K` para buscar cualquier acción, archivo o sección.
 
+**Entregar sin sorpresas**
+- Una revisión antes de entregar encuentra referencias rotas, notas olvidadas, palabras repetidas, imágenes borrosas,
+  texto fuera del margen y restos de la plantilla.
+
 **Tener tu trabajo a salvo, y tuyo**
 - Tus documentos son archivos normales en tu equipo, que cualquier otro editor puede abrir.
 - Se guarda una versión cada pocos minutos: puedes ver qué ha cambiado y volver atrás.
@@ -88,8 +92,9 @@ Oscuro, claro, *Consola* y *Neón*. La app está en español y en inglés.
 
 ## Privacidad y seguridad
 
-Tus documentos no salen de tu equipo. Proofmark solo se conecta para descargar el motor de LaTeX y sus paquetes, y para
-buscar una referencia cuando se lo pides.
+Tus documentos no salen de tu equipo. Proofmark solo se conecta para descargar el motor de LaTeX y sus paquetes, para buscar
+una referencia cuando se lo pides y para preguntar a GitHub, una vez al día, si hay una versión nueva. Esto último se
+puede quitar en el menú.
 
 Compilar un proyecto ajeno no puede ejecutar órdenes en tu equipo.
 

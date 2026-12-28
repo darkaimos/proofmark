@@ -564,3 +564,29 @@ Tabla nueva	New table
 Texto largo: reparte la columna en varias líneas para que quepa en la página	Long text: wraps the column over several lines so it fits the page
 Título de la tabla	Table title
 {} × {}	{} × {}
+El PDF sale en tamaño carta, el de Estados Unidos, y no en A4.	The PDF comes out in US Letter size, not A4.
+Pasar a A4	Switch to A4
+El texto no menciona esta figura. Suele pedirse que se cite con \ref.	The text doesn't mention this figure. It's usually expected to be cited with \ref.
+El texto no menciona esta tabla. Suele pedirse que se cite con \ref.	The text doesn't mention this table. It's usually expected to be cited with \ref.
+Es texto de ejemplo de la plantilla. Cámbialo por el tuyo o quítalo.	This is sample text from the template. Replace it with your own or remove it.
+Esta cita o referencia está vacía.	This citation or reference is empty.
+Esta figura no tiene pie. Añádelo con \caption.	This figure has no caption. Add one with \caption.
+Esta tabla no tiene título. Añádelo con \caption.	This table has no caption. Add one with \caption.
+Este apartado está vacío.	This section is empty.
+Hay texto de relleno.	There is filler text.
+Hay una nota pendiente en un comentario. No sale en el PDF.	There is a pending note in a comment. It doesn't show in the PDF.
+Hay una nota pendiente, y sale en el PDF.	There is a pending note, and it shows in the PDF.
+Imagen de la página {} ({} × {})	Image on page {} ({} × {})
+La palabra «{}» está repetida.	The word “{}” is repeated.
+Se verá borrosa al imprimir: sale a {} puntos por pulgada y lo recomendable son 300. Usa una imagen más grande o ponla más pequeña.	It will look blurry when printed: it comes out at {} dots per inch, and 300 is recommended. Use a larger image or make it smaller.
+Revisando el documento…	Checking the document…
+Listo para entregar: no he encontrado nada que corregir. Dale tú también una última lectura.	Ready to submit: nothing to fix was found. Give it one last read yourself too.
+Revisar antes de entregar	Check before submitting
+Revisar otra vez	Check again
+Revisión	Check
+Revisión ({})	Check ({})
+Avisar de versiones nuevas	Notify me of new versions
+Versión {}	Version {}
+Hay una versión nueva. Tienes la {}. Pulsa para verla y descargarla.	There is a new version. You have {}. Click to see and download it.
+No avisar de esta versión	Skip this version
+Todavía no hay PDF: solo se ha revisado el texto.	There is no PDF yet: only the text has been checked.

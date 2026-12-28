@@ -96,6 +96,10 @@ impl Viewer {
         }
     }
 
+    pub fn document(&self) -> Option<Arc<Document>> {
+        self.document.clone()
+    }
+
     pub fn has_document(&self) -> bool {
         self.document.is_some()
     }

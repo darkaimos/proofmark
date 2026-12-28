@@ -33,6 +33,11 @@ pub struct Settings {
     pub show_pdf: bool,
     /// La vista previa de la fórmula que se está escribiendo.
     pub show_formulas: bool,
+    /// Preguntar una vez al día si hay una versión nueva.
+    pub check_updates: bool,
+    pub last_check: u64,
+    pub latest_version: Option<String>,
+    pub skipped_version: Option<String>,
     pub recent: Vec<PathBuf>,
 }
 
@@ -50,6 +55,10 @@ impl Default for Settings {
             show_files: true,
             show_pdf: true,
             show_formulas: true,
+            check_updates: true,
+            last_check: 0,
+            latest_version: None,
+            skipped_version: None,
             recent: Vec::new(),
         }
     }

@@ -7,6 +7,7 @@ mod logo;
 mod palette;
 mod past;
 mod references;
+mod review;
 mod table_editor;
 mod theme;
 mod viewer;

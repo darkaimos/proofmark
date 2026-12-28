@@ -4,10 +4,16 @@ use std::collections::HashMap;
 use std::sync::{Arc, OnceLock};
 
 use anyhow::{Result, anyhow};
-use hayro::hayro_interpret::InterpreterSettings;
+use hayro::hayro_interpret::font::GlyphRun;
+use hayro::hayro_interpret::util::RectExt as _;
+use hayro::hayro_interpret::{
+    BlendMode, ClipPath, Context, Device, DrawMode, DrawProps, Image, ImageDrawProps, InterpreterCache,
+    InterpreterSettings, SoftMask, interpret_page,
+};
 use hayro::hayro_syntax::Pdf;
 use hayro::hayro_syntax::object::{Array, Dict, MaybeRef, Name, Object, String as PdfString};
 use hayro::hayro_syntax::page::Rotation;
+use hayro::vello_cpu::kurbo::{Affine, BezPath};
 use hayro::{PixmapSettings, RenderCache, RenderSettings};
 
 use super::i18n::{t, tf};
@@ -37,6 +43,17 @@ pub enum Target {
     /// Página y altura dentro de ella.
     Place { page: usize, y: f32 },
     Web(String),
+}
+
+/// Una imagen tal como sale en la página, en puntos.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Picture {
+    pub page: usize,
+    pub pixels: (u32, u32),
+    pub width: f32,
+    pub height: f32,
+    /// Puntos por pulgada, en el sentido en que menos tiene.
+    pub density: f32,
 }
 
 pub struct Bitmap {
@@ -176,6 +193,21 @@ impl Document {
         out
     }
 
+    /// Las fotos e imágenes del documento. Los dibujos vectoriales no cuentan.
+    pub fn pictures(&self) -> Vec<Picture> {
+        (0..self.sizes.len()).flat_map(|page| guarded(|| self.page_pictures(page)).unwrap_or_default()).collect()
+    }
+
+    fn page_pictures(&self, number: usize) -> Vec<Picture> {
+        let page = &self.pdf.pages()[number];
+        let area = page.intersected_crop_box().to_kurbo();
+        let cache = InterpreterCache::new();
+        let mut context = Context::new(Affine::IDENTITY, area, &cache, page.xref(), InterpreterSettings::default());
+        let mut collector = Collector { page: number, found: Vec::new() };
+        interpret_page(page, &mut context, &mut collector);
+        collector.found
+    }
+
     fn draw(&self, page: usize, scale: f32) -> Option<Bitmap> {
         let page = self.pdf.pages().get(page)?;
         let (w, h) = page.render_dimensions();
@@ -194,6 +226,31 @@ impl Document {
         }
         Some(Bitmap { width, height, bgra })
     }
+}
+
+/// Recorre una página sin dibujarla y apunta sus imágenes.
+struct Collector {
+    page: usize,
+    found: Vec<Picture>,
+}
+
+impl<'a> Device<'a> for Collector {
+    fn draw_image(&mut self, image: Image<'a, '_>, props: ImageDrawProps<'a>) {
+        let Image::Raster(image) = image else { return };
+        let pixels = (image.width(), image.height());
+        let [a, b, c, d, ..] = props.transform.as_coeffs();
+        let (x, y) = (a.hypot(b) as f32, c.hypot(d) as f32);
+        if x > 0.0 && y > 0.0 {
+            let (width, height) = (x * pixels.0 as f32, y * pixels.1 as f32);
+            self.found.push(Picture { page: self.page, pixels, width, height, density: 72.0 / x.max(y) });
+        }
+    }
+    fn draw_path(&mut self, _: &BezPath, _: DrawProps<'a>, _: &DrawMode) {}
+    fn push_clip_path(&mut self, _: &ClipPath) {}
+    fn push_transparency_group(&mut self, _: f32, _: Option<SoftMask<'a>>, _: BlendMode, _: bool, _: bool) {}
+    fn draw_glyph_run(&mut self, _: &GlyphRun<'_, 'a>, _: DrawProps<'a>, _: &DrawMode) {}
+    fn pop_clip(&mut self) {}
+    fn pop_transparency_group(&mut self) {}
 }
 
 /// Un gráfico incrustado defectuoso puede hacer fallar al intérprete: se queda sin dibujar y ya.

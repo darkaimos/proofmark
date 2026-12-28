@@ -2,6 +2,9 @@
 
 use std::ops::Range;
 use std::path::Path;
+use std::sync::LazyLock;
+
+use regex::Regex;
 
 use super::diagnose::plain_positions;
 use super::engine;
@@ -22,6 +25,8 @@ pub enum Fix {
     /// Poner la barra delante de un carácter especial suelto: `&`, `#`, `_`, `%`.
     Escape(char),
     EndDocument,
+    /// Papel A4 en vez de carta.
+    A4,
 }
 
 impl Fix {
@@ -32,13 +37,14 @@ impl Fix {
             Fix::Rename { to, .. } => tf("Cambiar a \\{}", &[to]),
             Fix::Remove(_) => t("Quitar").to_string(),
             Fix::Escape(c) => tf("Cambiar a \\{}", &[c]),
+            Fix::A4 => t("Pasar a A4").to_string(),
             Fix::EndDocument => tf("Añadir {}", &[&"\\end{document}"]),
         }
     }
 
     /// Los paquetes y las fuentes se tocan en el documento principal, no en el capítulo.
     pub fn in_main(&self) -> bool {
-        matches!(self, Fix::Encoding | Fix::Fonts | Fix::AddPackage(_) | Fix::EndDocument)
+        matches!(self, Fix::Encoding | Fix::Fonts | Fix::AddPackage(_) | Fix::EndDocument | Fix::A4)
     }
 
     /// Qué sustituir y por qué. `line` empieza en 1.
@@ -62,6 +68,12 @@ impl Fix {
                 let mut new = row.to_string();
                 places.iter().rev().for_each(|at| new.insert(*at, '\\'));
                 (!places.is_empty()).then(|| (start..start + row.len(), new))
+            }
+            Fix::A4 => {
+                static CLASS: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?m)^[^%\n]*?\\documentclass(\[)?").unwrap());
+                let found = CLASS.captures(text)?;
+                let at = found.get(0)?.end();
+                Some((at..at, if found.get(1).is_some() { "a4paper, " } else { "[a4paper]" }.into()))
             }
             Fix::EndDocument => {
                 let before = if text.ends_with('\n') { "" } else { "\n" };

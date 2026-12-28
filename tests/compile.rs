@@ -287,3 +287,43 @@ fn edited_tables_compile() {
     let out = build(&folder);
     assert!(out.ok && out.issues.is_empty(), "{:#?}\n{text}", out.issues);
 }
+
+/// La densidad de una imagen sale del PDF: 300 píxeles en 3 pulgadas son 100 por pulgada.
+#[test]
+#[ignore]
+fn pictures_are_measured_in_the_pdf() {
+    use proofmark::core::log::Severity;
+    use proofmark::core::review::{Printed, review};
+    use std::io::Write as _;
+    let dir = temp();
+    let (width, height) = (300u32, 150u32);
+    let mut packed = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::fast());
+    for row in 0..height {
+        packed.write_all(&[0]).unwrap();
+        packed.write_all(&(0..width).flat_map(|x| [x as u8, row as u8, 9]).collect::<Vec<u8>>()).unwrap();
+    }
+    let mut png = b"\x89PNG\r\n\x1a\n".to_vec();
+    let header = [width.to_be_bytes().as_slice(), &height.to_be_bytes(), &[8, 2, 0, 0, 0]].concat();
+    for (kind, data) in [(b"IHDR", header), (b"IDAT", packed.finish().unwrap()), (b"IEND", vec![])] {
+        png.extend((data.len() as u32).to_be_bytes());
+        let body = [kind.as_slice(), &data].concat();
+        let mut crc = flate2::Crc::new();
+        crc.update(&body);
+        png.extend(&body);
+        png.extend(crc.sum().to_be_bytes());
+    }
+    std::fs::write(dir.path().join("foto.png"), png).unwrap();
+    let text = "\\documentclass[a4paper]{article}\n\\usepackage{graphicx}\n\\begin{document}\nHola\n\\newpage\n\\includegraphics[width=3in]{foto}\n\n\\includegraphics[width=1in]{foto}\n\n\\includegraphics[width=3in,angle=30]{foto}\n\\end{document}\n";
+    std::fs::write(dir.path().join("main.tex"), text).unwrap();
+    let out = build(dir.path());
+    assert!(out.ok, "{:#?}", out.issues);
+    let document = Document::open(out.pdf.unwrap()).unwrap();
+    let pictures = document.pictures();
+    let found: Vec<_> = pictures.iter().map(|p| (p.page, p.pixels, p.density.round(), p.width.round(), p.height.round())).collect();
+    let big = (1, (300, 150), 100.0, 216.0, 108.0);
+    assert_eq!(found, [big, (1, (300, 150), 300.0, 72.0, 36.0), big]);
+    let files = [(dir.path().join("main.tex"), text.to_string())];
+    let found = review(&files, &out.issues, &Printed { size: document.sizes.first().copied(), pictures });
+    let found: Vec<_> = found.iter().filter(|i| i.severity == Severity::Warning).map(|i| (i.line, i.message.as_str())).collect();
+    assert_eq!(found, [(Some(6), "foto (300 × 150)")]);
+}

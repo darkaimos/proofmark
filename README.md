@@ -48,6 +48,10 @@ A free, open source desktop editor. No account, no limits, no LaTeX to install f
 - Add references by DOI, ISBN or arXiv number.
 - Press `Ctrl+K` to find any action, file or section.
 
+**Hand it in without surprises**
+- One check before submitting finds broken references, forgotten notes, repeated words, blurry images, text outside the
+  margin and leftovers from the template.
+
 **Keep your work safe and yours**
 - Your documents are ordinary files on your computer, which any other editor can open.
 - Earlier versions are saved every few minutes, so you can see what changed and go back.
@@ -88,7 +92,8 @@ Dark, light, *Console* and *Neon*. The app itself is in English and Spanish.
 ## Privacy and safety
 
 Your documents never leave your computer. Proofmark only goes online to download the LaTeX engine and its packages,
-and to look up a reference when you ask it to.
+to look up a reference when you ask it to, and to ask GitHub once a day if there is a new version. You can turn that
+last one off in the menu.
 
 Compiling someone else's project can't run commands on your computer.
 

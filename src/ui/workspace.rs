@@ -32,6 +32,7 @@ use gpui_kit_assets::IconName;
 use super::completion::{LANGUAGE, LatexCompletion, Offered, caret_after_accept};
 use super::formula::Formulas;
 use super::insert::{self, Snippet};
+use super::review::Review;
 use super::logo;
 use super::palette::{self, Palette};
 use super::past::{self, Past};
@@ -125,10 +126,11 @@ struct Build {
 }
 
 #[derive(Clone, Copy, PartialEq)]
-enum Panel {
+pub(super) enum Panel {
     Closed,
     Issues,
     Log,
+    Review,
 }
 
 pub struct Workspace {
@@ -140,11 +142,12 @@ pub struct Workspace {
     pub(super) docs: Vec<Doc>,
     pub(super) active: usize,
     pub(super) formulas: Formulas,
+    pub(super) review: Review,
     index: Rc<RefCell<Index>>,
     offered: Offered,
     build: Build,
-    panel: Panel,
-    viewer: Entity<Viewer>,
+    pub(super) panel: Panel,
+    pub(super) viewer: Entity<Viewer>,
     pub(super) outline: Vec<(PathBuf, Heading)>,
     words: usize,
     installing: Option<f32>,
@@ -223,6 +226,7 @@ impl Workspace {
             index: Rc::default(),
             offered: Rc::default(),
             formulas: Formulas::default(),
+            review: Review::default(),
             build: Build::default(),
             panel: Panel::Closed,
             viewer,
@@ -246,6 +250,7 @@ impl Workspace {
             _subscriptions: subscriptions,
         };
         this.watch_disk(window, cx);
+        this.look_for_update(cx);
         if let Some(path) = open {
             if path.extension().is_some_and(|e| e.eq_ignore_ascii_case("zip")) {
                 // La ventana todavía se está creando.
@@ -301,6 +306,7 @@ impl Workspace {
         self.save_or_copy(cx);
         self.save_task = None;
         self.hide_formula(cx);
+        self.review = Review::Never;
         self.docs.clear();
         self.active = 0;
         self.project = None;
@@ -1161,7 +1167,26 @@ impl Workspace {
 
     fn apply_fix(&mut self, issue: &Issue, window: &mut Window, cx: &mut Context<Self>) {
         self.edit_with_fix(issue, window, cx);
-        self.compile(window, cx);
+        self.compile_after_editing(window, cx);
+    }
+
+    /// El editor avisa de sus cambios al acabar este ciclo: antes, se compilaría lo que había.
+    fn compile_after_editing(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        cx.defer_in(window, |this, window, cx| {
+            if this.panel == Panel::Review {
+                this.start_review(window, cx);
+            } else {
+                this.compile(window, cx);
+            }
+        });
+    }
+
+    pub(super) fn is_compiling(&self) -> bool {
+        self.build.cancel.is_some()
+    }
+
+    pub(super) fn issues(&self) -> &[Issue] {
+        &self.build.issues
     }
 
     fn apply_all_fixes(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -1171,7 +1196,7 @@ impl Workspace {
         for issue in &issues {
             self.edit_with_fix(issue, window, cx);
         }
-        self.compile(window, cx);
+        self.compile_after_editing(window, cx);
     }
 
     fn edit_with_fix(&mut self, issue: &Issue, window: &mut Window, cx: &mut Context<Self>) {
@@ -1192,6 +1217,10 @@ impl Workspace {
         self.settings.language = language;
         self.settings.save();
         apply_language(language);
+        self.review = Review::Never;
+        if self.panel == Panel::Review {
+            self.panel = Panel::Closed;
+        }
         self.refresh_spelling(cx);
         self.name_input.update(cx, |input, cx| input.set_placeholder(t("Mi documento"), window, cx));
         // Las explicaciones de los problemas se escriben al compilar.
@@ -1248,6 +1277,7 @@ impl Workspace {
             self.panel = Panel::Closed;
         }
         self.show_diagnostics(cx);
+        self.after_compiling(cx);
         self.remember_version(past::EVERY, cx);
         cx.notify();
     }
@@ -1714,7 +1744,7 @@ impl Workspace {
                         .on_click(cx.listener(|this, _, window, cx| this.toggle_palette(window, cx))),
                 ),
             )
-            .when(self.project.is_none(), |this| this.child(div().flex_1()))
+            .when(self.project.is_none(), |this| this.child(div().flex_1()).children(self.render_update(cx)))
             .when(self.project.is_some(), |this| {
                 this.child(
                     h_flex()
@@ -1723,6 +1753,7 @@ impl Workspace {
                         .justify_end()
                         .gap_2()
                         .pr_3()
+                        .children(self.render_update(cx))
                         .child(self.compile_control(cx))
                         .child({
                             let (icon, tip) = if self.pdf_visible() {
@@ -1797,6 +1828,7 @@ impl Workspace {
             new: act(|this, window, cx| this.new_document(window, cx)),
             open: act(|this, window, cx| this.open_folder(window, cx)),
             import: act(|this, window, cx| this.pick_zip(window, cx)),
+            review: self.project.is_some().then(|| act(|this, window, cx| this.start_review(window, cx))),
             export: self.build.pdf.is_some().then(|| act(|this, window, cx| this.export(window, cx))),
             reveal: self.project.is_some().then(|| {
                 act(|this, _, cx| {
@@ -1821,6 +1853,7 @@ impl Workspace {
                     }
                 }),
             ),
+            updates: (self.settings.check_updates, act(|this, _, cx| this.toggle_update_check(cx))),
             formulas: (self.settings.show_formulas, act(|this, _, cx| this.toggle_formulas(cx))),
             language: self.settings.language,
             languages: [
@@ -2386,7 +2419,6 @@ impl Workspace {
 
     fn render_panel(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.theme().clone();
-        let root = self.project.as_ref().map(|p| p.root.clone()).unwrap_or_default();
         let tab = |id: &'static str, label: String, panel: Panel, this: &Self| {
             Button::new(id).ghost().small().label(label).selected(this.panel == panel).on_click(cx.listener(
                 move |this, _, _, cx| {
@@ -2403,6 +2435,13 @@ impl Workspace {
             .gap_1()
             .child(tab("problemas", tf("Problemas ({})", &[&self.build.issues.len()]), Panel::Issues, self))
             .child(tab("registro", t("Registro completo").into(), Panel::Log, self))
+            .when(!matches!(self.review, Review::Never), |this| {
+                let label = match &self.review {
+                    Review::Done(found) => tf("Revisión ({})", &[&found.len()]),
+                    _ => t("Revisión").to_string(),
+                };
+                this.child(tab("revision", label, Panel::Review, self))
+            })
             .child(div().flex_1())
             .when(self.panel == Panel::Issues && fixable > 1, |this| {
                 this.child(
@@ -2411,6 +2450,15 @@ impl Workspace {
                         .outline()
                         .label(tf("Arreglar todo ({})", &[&fixable]))
                         .on_click(cx.listener(|this, _, window, cx| this.apply_all_fixes(window, cx))),
+                )
+            })
+            .when(self.panel == Panel::Review && matches!(self.review, Review::Done(_)), |this| {
+                this.child(
+                    Button::new("revisar-otra-vez")
+                        .small()
+                        .outline()
+                        .label(t("Revisar otra vez"))
+                        .on_click(cx.listener(|this, _, window, cx| this.start_review(window, cx))),
                 )
             })
             .when(self.panel == Panel::Log && !self.build.log.is_empty(), |this| {
@@ -2438,6 +2486,8 @@ impl Workspace {
                 .overflow_y_scrollbar()
                 .child(div().px_3().pb_3().text_xs().font_family(theme.mono_font_family.clone()).child(tail))
                 .into_any_element()
+        } else if self.panel == Panel::Review {
+            self.render_review(cx)
         } else if self.build.issues.is_empty() {
             div()
                 .flex_1()
@@ -2447,76 +2497,83 @@ impl Workspace {
                 .child(t("Sin problemas."))
                 .into_any_element()
         } else {
-            let rows = self.build.issues.iter().take(200).enumerate().map(|(ix, issue)| {
-                let (icon, color) = match issue.severity {
-                    Severity::Error => (IconName::CircleX, theme.danger),
-                    Severity::Warning => (IconName::TriangleAlert, theme.warning),
-                    Severity::Layout => (IconName::Info, theme.muted_foreground),
-                };
-                let place = match (&issue.file, issue.line) {
-                    (Some(file), Some(line)) => {
-                        let name = file.strip_prefix(&root).unwrap_or(file).display().to_string();
-                        Some(tf("{}, línea {}", &[&name, &line]))
-                    }
-                    (None, Some(line)) => Some(tf("línea {}", &[&line])),
-                    (Some(file), None) => Some(file.strip_prefix(&root).unwrap_or(file).display().to_string()),
-                    _ => None,
-                };
-                let target = issue.file.clone().zip(issue.line);
-                let (main, detail) = match &issue.hint {
-                    Some(hint) => (hint.clone(), Some(issue.message.clone())),
-                    None => (issue.message.clone(), None),
-                };
-                h_flex()
-                    .id(("problema", ix))
-                    .items_start()
-                    .px_3()
-                    .py(px(7.))
-                    .gap_2()
-                    .when(target.is_some(), |this| this.cursor_pointer())
-                    .hover(|s| s.bg(theme.accent))
-                    .child(Icon::new(icon).size_4().mt(px(2.)).flex_none().text_color(color))
-                    .child(
-                        v_flex()
-                            .flex_1()
-                            .min_w_0()
-                            .text_sm()
-                            .child(main)
-                            .when_some(detail, |this, detail| {
-                                this.child(div().text_xs().text_color(theme.muted_foreground).child(detail))
-                            }),
-                    )
-                    .when_some(issue.fix.clone(), |this, fix| {
-                        let issue = issue.clone();
-                        this.child(
-                            Button::new(("arreglar", ix)).flex_none().small().primary().label(fix.label()).on_click(
-                                cx.listener(move |this, _, window, cx| {
-                                    cx.stop_propagation();
-                                    this.apply_fix(&issue, window, cx);
-                                }),
-                            ),
-                        )
-                    })
-                    .when_some(place, |this, place| {
-                        this.child(div().flex_none().text_xs().mt(px(2.)).text_color(theme.muted_foreground).child(place))
-                    })
-                    .on_click(cx.listener(move |this, _, window, cx| {
-                        if let Some((file, line)) = &target {
-                            this.go_to(file, *line, window, cx);
-                        }
-                    }))
-            });
-            div().id("lista-problemas").flex_1().min_h_0().overflow_y_scrollbar().children(rows).into_any_element()
+            self.render_issues("problema", &self.build.issues.clone(), cx)
         };
 
         v_flex()
-            .h(px(210.))
+            .h(px(if self.panel == Panel::Review { 290. } else { 210. }))
             .flex_none()
             .border_t_1()
             .border_color(theme.sidebar_border)
             .bg(theme.sidebar)
             .child(header)
             .child(body)
+    }
+
+    /// Una lista de problemas en la que se puede pulsar.
+    pub(super) fn render_issues(&self, id: &'static str, issues: &[Issue], cx: &mut Context<Self>) -> AnyElement {
+        let theme = cx.theme().clone();
+        let root = self.project.as_ref().map(|p| p.root.clone()).unwrap_or_default();
+        let rows = issues.iter().take(200).enumerate().map(|(ix, issue)| {
+            let (icon, color) = match issue.severity {
+                Severity::Error => (IconName::CircleX, theme.danger),
+                Severity::Warning => (IconName::TriangleAlert, theme.warning),
+                Severity::Layout => (IconName::Info, theme.muted_foreground),
+            };
+            let place = match (&issue.file, issue.line) {
+                (Some(file), Some(line)) => {
+                    let name = file.strip_prefix(&root).unwrap_or(file).display().to_string();
+                    Some(tf("{}, línea {}", &[&name, &line]))
+                }
+                (None, Some(line)) => Some(tf("línea {}", &[&line])),
+                (Some(file), None) => Some(file.strip_prefix(&root).unwrap_or(file).display().to_string()),
+                _ => None,
+            };
+            let target = issue.file.clone().zip(issue.line);
+            let (main, detail) = match &issue.hint {
+                Some(hint) => (hint.clone(), Some(issue.message.clone())),
+                None => (issue.message.clone(), None),
+            };
+            h_flex()
+                .id((id, ix))
+                .items_start()
+                .px_3()
+                .py(px(7.))
+                .gap_2()
+                .when(target.is_some(), |this| this.cursor_pointer())
+                .hover(|s| s.bg(theme.accent))
+                .child(Icon::new(icon).size_4().mt(px(2.)).flex_none().text_color(color))
+                .child(
+                    v_flex()
+                        .flex_1()
+                        .min_w_0()
+                        .text_sm()
+                        .child(main)
+                        .when_some(detail, |this, detail| {
+                            this.child(div().text_xs().text_color(theme.muted_foreground).child(detail))
+                        }),
+                )
+                .when_some(issue.fix.clone(), |this, fix| {
+                    let issue = issue.clone();
+                    this.child(
+                        Button::new(("arreglar", ix)).flex_none().small().primary().label(fix.label()).on_click(
+                            cx.listener(move |this, _, window, cx| {
+                                cx.stop_propagation();
+                                this.apply_fix(&issue, window, cx);
+                            }),
+                        ),
+                    )
+                })
+                .when_some(place, |this, place| {
+                    this.child(div().flex_none().text_xs().mt(px(2.)).text_color(theme.muted_foreground).child(place))
+                })
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    if let Some((file, line)) = &target {
+                        this.go_to(file, *line, window, cx);
+                    }
+                }))
+        });
+        div().id((id, usize::MAX)).flex_1().min_h_0().overflow_y_scrollbar().children(rows).into_any_element()
     }
 
     fn render_preview(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
@@ -2719,6 +2776,8 @@ struct MainMenu {
     open: Click,
     import: Click,
     export: Option<Click>,
+    review: Option<Click>,
+    updates: (bool, Click),
     reveal: Option<Click>,
     theme: ThemeChoice,
     themes: [(&'static str, ThemeChoice, Click); 4],
@@ -2738,17 +2797,19 @@ impl MainMenu {
         let (theme, themes) = (self.theme, self.themes);
         let (engine, engines) = (self.engine, self.engines);
         let (language, languages) = (self.language, self.languages);
-        let (export_off, reveal_off) = (self.export.is_none(), self.reveal.is_none());
+        let (export_off, reveal_off, review_off) = (self.export.is_none(), self.reveal.is_none(), self.review.is_none());
         let nothing: Click = Rc::new(|_, _, _| {});
         menu.item(item(t("Documento nuevo"), self.new).icon(IconName::FilePlus).action(Box::new(NewDocument)))
             .item(item(t("Abrir una carpeta…"), self.open).icon(IconName::FolderOpen).action(Box::new(OpenFolder)))
             .item(item(t("Importar un ZIP…"), self.import).icon(IconName::FileArchive))
             .item(item(t("Mostrar la carpeta"), self.reveal.unwrap_or_else(|| nothing.clone())).disabled(reveal_off))
             .separator()
+            .item(item(t("Revisar antes de entregar"), self.review.unwrap_or_else(|| nothing.clone())).icon(IconName::ListChecks).disabled(review_off))
             .item(item(t("Exportar PDF…"), self.export.unwrap_or(nothing)).icon(IconName::Download).action(Box::new(ExportPdf)).disabled(export_off))
             .separator()
             .item(item(t("Ajustar líneas largas"), self.wrap.1).checked(self.wrap.0))
             .item(item(t("Vista previa de fórmulas"), self.formulas.1).checked(self.formulas.0))
+            .item(item(t("Avisar de versiones nuevas"), self.updates.1).checked(self.updates.0))
             .submenu(t("Tema"), window, cx, move |menu, _, _| {
                 themes.iter().fold(menu, |menu, (label, choice, click)| {
                     let click = click.clone();

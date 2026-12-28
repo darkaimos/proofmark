@@ -9,8 +9,8 @@ pub struct Template {
     pub id: &'static str,
     pub name: &'static str,
     pub description: &'static str,
-    es: &'static [(&'static str, &'static str)],
-    en: &'static [(&'static str, &'static str)],
+    pub(super) es: &'static [(&'static str, &'static str)],
+    pub(super) en: &'static [(&'static str, &'static str)],
 }
 
 pub const TEMPLATES: &[Template] = &[
