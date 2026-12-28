@@ -20,7 +20,16 @@ pub const REFERENCES: &str = "PMKREFERENCIAS";
 static CLASS: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\\documentclass\s*(?:\[[^\]]*\])?\s*\{([^{}]+)\}").unwrap());
 static INCLUDE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\\(?:input|include|subfile)\s*\{([^{}]+)\}").unwrap());
 static LITERAL: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\\(begin|end)\{(verbatim\*?|Verbatim|lstlisting|minted|comment)\}").unwrap());
-static THEOREM: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\\newtheorem\*?\s*\{(\w+)\}").unwrap());
+static THEOREM: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"\\newtheorem(\*?)\s*\{(\w+)\}\s*(?:\[(\w+)\])?\s*\{([^{}]*)\}\s*(?:\[(\w+)\])?").unwrap());
+static ACRONYM: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"\\(?:newacronym|DeclareAcronym|acrodef|acro)\s*(?:\[[^\]]*\])?\s*\{([^{}]+)\}\s*(?:\{([^{}]*)\}|\[([^\]]*)\])\s*\{([^{}]*)\}").unwrap());
+static ENTRY: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\\newglossaryentry\s*\{([^{}]+)\}\s*\{[^{}]*?name\s*=\s*(?:\{((?:[^{}]|\{[^{}]*\})*)\}|([^,}]+))").unwrap());
+static OPERATOR: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\\DeclareMathOperator\*?\s*\{?\s*(\\[A-Za-z]+)\s*\}?\s*\{([^{}]*)\}").unwrap());
+static RESOURCE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\\(?:addbibresource|bibliography)\s*(?:\[[^\]]*\])?\s*\{([^{}]+)\}").unwrap());
+static CAPTION: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\bcaption\s*=\s*(?:\{((?:[^{}]|\{[^{}]*\})*)\}|([^,\]]+))").unwrap());
+static LABEL: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\blabel\s*=\s*\{?([^,\]}]+)").unwrap());
+static TITLE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\btitle\s*=\s*(?:\{([^{}]*)\}|([^,\]]+))").unwrap());
 static WITHIN: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\\(?:numberwithin|counterwithin)\s*\{(\w+)\}\s*\{(\w+)\}").unwrap());
 
 const SECTIONS: [&str; 5] = ["chapter", "section", "subsection", "subsubsection", "paragraph"];
@@ -46,6 +55,7 @@ pub struct Prepared {
     pub images: Vec<String>,
     pub bibliographies: Vec<String>,
     pub style: String,
+    pub references_title: Option<String>,
 }
 
 /// El documento entero en un solo texto y sin comentarios.
@@ -103,9 +113,21 @@ fn append(path: &Path, root: &Path, depth: usize, out: &mut String) {
     }
 }
 
+#[derive(Clone, Default)]
 struct Label {
-    kind: &'static str,
+    /// `figure`, `section`… o, en los teoremas, cómo se llaman.
+    kind: String,
     number: String,
+    /// Lo que pone `\nameref`.
+    title: String,
+}
+
+struct Theorem {
+    env: String,
+    title: String,
+    /// De quién es el contador que usa: suyo o de otro.
+    counter: Option<String>,
+    within: Option<String>,
 }
 
 struct Scan {
@@ -121,7 +143,7 @@ struct Scan {
     /// `\numberwithin{equation}{section}`.
     equation_in_section: bool,
     floats: Vec<(&'static str, u32)>,
-    here: (&'static str, String),
+    here: Label,
     labels: HashMap<String, Label>,
     solutions: bool,
     exam: bool,
@@ -129,9 +151,13 @@ struct Scan {
     bibitems: Vec<String>,
     /// La bibliografía está escrita a mano en el propio documento.
     manual: bool,
-    theorems: Vec<String>,
+    theorems: Vec<Theorem>,
+    counts: HashMap<String, u32>,
+    /// Siglas y términos del glosario: corto, largo y si ya ha salido.
+    terms: HashMap<String, (String, String, bool)>,
+    listing: u32,
     /// A qué se refería `\label` antes de entrar en cada figura, lista o teorema.
-    outside: Vec<(&'static str, String)>,
+    outside: Vec<Label>,
     /// Por qué punto va cada lista numerada abierta.
     lists: Vec<u32>,
 }
@@ -147,7 +173,24 @@ pub fn prepare(source: &str, today: &str) -> Prepared {
     let numbered = !(exam || class == "letter" || class == "scrlttr2" || class == "beamer" || bare_titles(preamble));
     let mut scan = Scan {
         manual: body.contains("\\begin{thebibliography}"),
-        theorems: THEOREM.captures_iter(preamble).map(|c| c[1].to_string()).collect(),
+        theorems: THEOREM
+            .captures_iter(preamble)
+            .map(|c| Theorem {
+                env: c[2].to_string(),
+                title: c[4].to_string(),
+                counter: c[1].is_empty().then(|| c.get(3).map_or(&c[2], |m| m.as_str()).to_string()),
+                within: c.get(5).map(|m| m.as_str().to_string()),
+            })
+            .collect(),
+        counts: HashMap::new(),
+        terms: ENTRY
+            .captures_iter(source)
+            .map(|c| (c[1].trim().to_string(), (c.get(2).or(c.get(3)).map_or("", |m| m.as_str()).trim().to_string(), String::new(), true)))
+            .chain(ACRONYM.captures_iter(source).map(|c| {
+                (c[1].trim().to_string(), (c.get(2).or(c.get(3)).map_or("", |m| m.as_str()).to_string(), c[4].to_string(), false))
+            }))
+            .collect(),
+        listing: 0,
         outside: Vec::new(),
         lists: Vec::new(),
         levels: [0; 5],
@@ -159,14 +202,16 @@ pub fn prepare(source: &str, today: &str) -> Prepared {
         equation: 0,
         equation_in_section: WITHIN.captures_iter(preamble).any(|c| &c[1] == "equation" && &c[2] == "section"),
         floats: Vec::new(),
-        here: ("section", String::new()),
+        here: Label::default(),
         labels: HashMap::new(),
         solutions: source.contains("\\printanswers"),
         exam,
         points: 0.0,
         bibitems: Vec::new(),
-        out: Prepared { lang: super::super::spell::document_lang(source), chapters, class, ..Prepared::default() },
+        out: Prepared { lang: Some(language(source)), chapters, class, ..Prepared::default() },
     };
+    let resources = RESOURCE.captures_iter(preamble).flat_map(|c| c[1].split(',').map(|f| f.trim().to_string()).collect::<Vec<_>>());
+    scan.out.bibliographies.extend(resources);
     let mut text = scan.run(body);
     if exam {
         // La cabecera de la primera página, que en Word se perdería.
@@ -187,6 +232,8 @@ pub fn prepare(source: &str, today: &str) -> Prepared {
     let labels = scan.labels;
     let lang = out.lang.unwrap_or(Lang::Es);
     out.body = resolve(&text, &labels, &scan.bibitems, lang).replace("\\today", today);
+    // Pandoc escribe estos nombres en cursiva y pegados a lo que sigue.
+    let preamble = OPERATOR.replace_all(preamble, r"\newcommand{$1}{\operatorname{$2}}");
     out.preamble = preamble.replace("\\today", today).replace("\\hfill", TAB);
     out
 }
@@ -248,10 +295,12 @@ impl Scan {
                 } else if env == "enumerate" {
                     self.lists.pop();
                     self.leave();
-                } else if self.theorems.iter().any(|name| name == env) {
+                } else if self.theorems.iter().any(|theorem| theorem.env == env) {
                     self.leave();
+                    out.push_str("\n\n");
+                    return Some(end);
                 }
-                if env == "frame" || ["block", "alertblock", "exampleblock", "columns", "column", "beamercolorbox"].contains(&env) {
+                if env == "frame" || ["multicols", "multicols*", "tcolorbox", "mdframed", "framed", "block", "alertblock", "exampleblock", "columns", "column", "beamercolorbox"].contains(&env) {
                     out.push_str("\n\n");
                     return Some(end);
                 }
@@ -298,9 +347,8 @@ impl Scan {
             }
             "label" => {
                 let (key, end) = braces(text, args)?;
-                let (kind, number) = self.here.clone();
-                if !number.is_empty() {
-                    self.labels.insert(key.trim().to_string(), Label { kind, number });
+                if !self.here.number.is_empty() {
+                    self.labels.insert(key.trim().to_string(), self.here.clone());
                 }
                 out.push_str(&text[start..end]);
                 Some(end)
@@ -321,6 +369,7 @@ impl Scan {
                 let mut head = String::new();
                 if !star && let Some(kind) = kind {
                     head = self.count_float(kind);
+                    self.here.title = inside.clone();
                 }
                 if name == "captionof" {
                     let _ = write!(out, "\n\n{head}{inside}\n\n");
@@ -368,6 +417,10 @@ impl Scan {
                 Some(end)
             }
             "printbibliography" => {
+                let options = brackets(text, args).map_or("", |(options, _)| options);
+                if let Some(title) = TITLE.captures(options).and_then(|c| c.get(1).or(c.get(2)).map(|m| m.as_str().trim().to_string())) {
+                    self.out.references_title = Some(title);
+                }
                 let _ = write!(out, "\n\n{REFERENCES}\n\n");
                 Some(brackets(text, args).map_or(args, |(_, end)| end))
             }
@@ -391,7 +444,7 @@ impl Scan {
                     1 => char::from(b'a' + ((*n).clamp(1, 26) - 1) as u8).to_string(),
                     _ => n.to_string(),
                 }).collect();
-                self.here = ("item", number);
+                self.here = Label { kind: "item".into(), number, title: String::new() };
                 None
             }
             "part" if !self.exam => {
@@ -469,6 +522,52 @@ impl Scan {
                 let _ = write!(out, "\n\n\\section*{{{title}}}\n\n");
                 Some(end)
             }
+            "gls" | "Gls" | "GLS" | "glspl" | "Glspl" | "acrshort" | "acrlong" | "acrfull" | "ac" | "acs" | "acl" | "acf" | "acp" if !self.terms.is_empty() => {
+                let (key, end) = braces(text, args)?;
+                let (short, long, seen) = self.terms.get_mut(key.trim())?;
+                let first = !*seen && ["gls", "glspl", "ac", "acp"].iter().any(|n| name.eq_ignore_ascii_case(n));
+                let mut word = match name {
+                    "acrlong" | "acl" => long.clone(),
+                    "acrfull" | "acf" => format!("{long} ({short})"),
+                    _ if first => format!("{long} ({short})"),
+                    _ => short.clone(),
+                };
+                *seen |= first;
+                if name.starts_with('G') {
+                    let mut chars = word.chars();
+                    word = chars.next().map(|c| c.to_uppercase().chain(chars).collect()).unwrap_or_default();
+                }
+                if !first && ["glspl", "Glspl", "acp"].contains(&name) {
+                    word.push('s');
+                }
+                out.push_str(&word);
+                Some(end)
+            }
+            "ce" => {
+                let (inside, end) = braces(text, args)?;
+                let _ = write!(out, "\\ensuremath{{{}}}", chemistry(inside));
+                Some(end)
+            }
+            // Rayas de las tablas: Word pone las suyas.
+            "cmidrule" | "cline" | "hhline" | "addlinespace" => {
+                let mut at = args;
+                if text[at..].starts_with('(') {
+                    at += text[at..].find(')')? + 1;
+                }
+                at = brackets(text, at).map_or(at, |(_, end)| end);
+                Some(if name == "addlinespace" { at } else { braces(text, at)?.1 })
+            }
+            // Pandoc tira lo de dentro; el tamaño en Word no hace falta.
+            "resizebox" | "scalebox" | "rotatebox" => {
+                let mut at = braces(text, brackets(text, args).map_or(args, |(_, end)| end))?.1;
+                if name == "resizebox" {
+                    at = braces(text, at)?.1;
+                }
+                let (inside, end) = braces(text, brackets(text, at).map_or(at, |(_, end)| end))?;
+                let inside = self.run(inside);
+                out.push_str(&inside);
+                Some(end)
+            }
             "column" if self.out.class == "beamer" => Some(braces(text, args)?.1),
             "tikzset" | "pgfplotsset" | "usetikzlibrary" | "ctikzset" => {
                 let (_, end) = braces(text, args)?;
@@ -522,13 +621,19 @@ impl Scan {
         self.levels[level] += 1;
         self.levels[level + 1..].fill(0);
         if level == 0 {
-            (self.figure, self.table, self.equation) = (0, 0, 0);
+            (self.figure, self.table, self.equation, self.listing) = (0, 0, 0, 0);
         }
         if level == 1 && self.equation_in_section {
             self.equation = 0;
         }
         let number = self.section_number(level);
-        self.here = (if level == 0 { "chapter" } else { "section" }, number.clone());
+        self.here = Label { kind: if level == 0 { "chapter" } else { "section" }.into(), number: number.clone(), title: title.clone() };
+        if level <= 1 {
+            // Los teoremas que se cuentan por capítulos o secciones empiezan de nuevo.
+            for theorem in self.theorems.iter().filter(|t| t.within.as_deref().is_some_and(|w| w == "chapter" && level == 0 || w == "section")) {
+                self.counts.remove(&theorem.env);
+            }
+        }
         // Los números van escritos: Word y Pandoc no contarían igual los apéndices.
         let _ = write!(out, "\\{name}*{{{number}~~{title}}}");
         Some(end)
@@ -557,7 +662,7 @@ impl Scan {
             let sign = char::from(b'a' + (n.min(26) - 1) as u8);
             let next = if letter == "table" { self.table } else { self.figure } + 1;
             let number = format!("{}{sign}", self.chaptered(next));
-            self.here = (if letter == "table" { "table" } else { "figure" }, number);
+            self.here = Label { kind: if letter == "table" { "table" } else { "figure" }.into(), number, title: String::new() };
             return format!("({sign}) ");
         }
         let n = if kind == "table" {
@@ -569,7 +674,7 @@ impl Scan {
         };
         let number = self.chaptered(n);
         let word = name_of(kind, self.lang(), true);
-        self.here = (kind, number.clone());
+        self.here = Label { kind: kind.into(), number: number.clone(), title: String::new() };
         format!("{word} {number}: ")
     }
 
@@ -583,6 +688,9 @@ impl Scan {
         let close = |env: &str| text[end..].find(&format!("\\end{{{env}}}")).map(|i| (end + i, end + i + env.len() + 6));
         if LITERAL.is_match(&format!("\\begin{{{env}}}")) {
             let (_, after) = close(env)?;
+            if env == "lstlisting" && let Some((options, _)) = brackets(text, end) {
+                self.listing_title(options, out);
+            }
             if env != "comment" {
                 out.push_str(&text[args - "\\begin".len()..after]);
             }
@@ -655,6 +763,29 @@ impl Scan {
                 }
                 return Some(at);
             }
+            "multicols" | "multicols*" => {
+                out.push_str("\n\n");
+                return Some(braces(text, end)?.1);
+            }
+            "tcolorbox" | "mdframed" | "framed" => {
+                out.push_str("\n\n");
+                let options = brackets(text, end);
+                if let Some(title) = options.and_then(|(o, _)| TITLE.captures(o)).and_then(|c| c.get(1).or(c.get(2)).map(|m| m.as_str().trim().to_string())) {
+                    let title = self.run(&title);
+                    let _ = write!(out, "\\textbf{{{title}}}\n\n");
+                }
+                return Some(options.map_or(end, |(_, end)| end));
+            }
+            "tblr" | "longtblr" | "talltblr" => {
+                let (stop, after) = close(env)?;
+                let from = brackets(text, end).map_or(end, |(_, end)| end);
+                let (_, from) = braces(text, from)?;
+                let inside = &text[from..stop];
+                let count = rows(inside).iter().map(|row| row.replace("\\&", "").matches('&').count() + 1).max().unwrap_or(1);
+                let inside = self.run(inside);
+                let _ = write!(out, "\\begin{{tabular}}{{{}}}{inside}\\end{{tabular}}", "l".repeat(count));
+                return Some(after);
+            }
             "columns" | "column" | "beamercolorbox" => {
                 let from = brackets(text, end).map_or(end, |(_, end)| end);
                 out.push_str("\n\n");
@@ -679,10 +810,8 @@ impl Scan {
                 if env == "enumerate" {
                     self.outside.push(self.here.clone());
                     self.lists.push(0);
-                } else if self.theorems.iter().any(|name| name == env) {
-                    // Los cuenta Pandoc.
-                    let before = std::mem::take(&mut self.here);
-                    self.outside.push(before);
+                } else if let Some(ix) = self.theorems.iter().position(|theorem| theorem.env == env) {
+                    return Some(self.theorem(text, ix, end, out));
                 }
                 return None;
             }
@@ -690,6 +819,47 @@ impl Scan {
         self.outside.push(self.here.clone());
         self.floats.push((float, 0));
         None
+    }
+
+    /// «Listado 1: …», que en LaTeX sale de las opciones.
+    fn listing_title(&mut self, options: &str, out: &mut String) {
+        let Some(caption) = CAPTION.captures(options).and_then(|c| c.get(1).or(c.get(2))) else { return };
+        self.listing += 1;
+        let number = self.chaptered(self.listing);
+        let _ = write!(out, "\n\n{} {number}: {}\n\n", name_of("listing", self.lang(), true), caption.as_str().trim());
+        if let Some(label) = LABEL.captures(options) {
+            let label = label[1].trim().to_string();
+            self.labels.insert(label, Label { kind: "listing".into(), number, title: caption.as_str().trim().to_string() });
+        }
+    }
+
+    fn theorem(&mut self, text: &str, ix: usize, end: usize, out: &mut String) -> usize {
+        let (title, counter) = (self.theorems[ix].title.clone(), self.theorems[ix].counter.clone());
+        self.outside.push(self.here.clone());
+        let mut number = String::new();
+        if let Some(counter) = counter {
+            // Otro teorema, o algo como `section`.
+            let within = self.theorems.iter().find(|t| t.env == counter).and_then(|t| t.within.clone());
+            let count = self.counts.entry(counter).or_default();
+            *count += 1;
+            let count = *count;
+            number = match within.as_deref() {
+                Some("chapter") if self.out.chapters => format!("{}.{count}", self.section_number(0)),
+                Some("section") => format!("{}.{count}", self.section_number(1)),
+                Some("subsection") => format!("{}.{count}", self.section_number(2)),
+                _ => count.to_string(),
+            };
+        }
+        let note = brackets(text, end);
+        let _ = write!(out, "\n\n\\textbf{{{}}}", if number.is_empty() { title.clone() } else { format!("{title}~{number}") });
+        if let Some((note, _)) = note {
+            let note = self.run(note);
+            let _ = write!(out, " ({note})");
+            self.here.title = note;
+        }
+        out.push_str(". ");
+        self.here = Label { kind: title.to_lowercase(), number, title: std::mem::take(&mut self.here.title) };
+        note.map_or(end, |(_, end)| end)
     }
 
     /// El número de cada renglón, escrito a la derecha.
@@ -743,7 +913,7 @@ impl Scan {
             };
             if let Some(number) = number {
                 for key in keys {
-                    self.labels.insert(key, Label { kind: "equation", number: number.clone() });
+                    self.labels.insert(key, Label { kind: "equation".into(), number: number.clone(), title: String::new() });
                 }
                 let number = if number.chars().all(|c| c.is_ascii_digit() || c == '.') { number } else { format!("\\mathrm{{{number}}}") };
                 text = format!("{}\\qquad({number}){}", text.trim_end(), if text.ends_with('\n') { "\n" } else { "" });
@@ -763,6 +933,40 @@ fn bare_titles(preamble: &str) -> bool {
         let label = braces(preamble, end).and_then(|(_, end)| braces(preamble, end));
         what.trim() == "\\section" && label.is_some_and(|(label, _)| label.trim().is_empty())
     })
+}
+
+/// `H2O`, `SO4^2-` o `A -> B`, como fórmula corriente.
+fn chemistry(text: &str) -> String {
+    let mut out = String::from("\\mathrm{");
+    let mut chars = text.replace("<=>", " \\rightleftharpoons ").replace("->", " \\rightarrow ").replace("<-", " \\leftarrow ").chars().collect::<Vec<_>>().into_iter().peekable();
+    let mut before = ' ';
+    while let Some(c) = chars.next() {
+        match c {
+            '^' if chars.peek().is_some_and(|c| *c != '{') => {
+                out.push_str("^{");
+                while let Some(c) = chars.next_if(|c| c.is_ascii_digit() || matches!(c, '+' | '-')) {
+                    out.push(c);
+                }
+                out.push('}');
+            }
+            '0'..='9' if before.is_alphabetic() || matches!(before, ')' | ']') => {
+                let _ = write!(out, "_{{{c}");
+                while let Some(c) = chars.next_if(char::is_ascii_digit) {
+                    out.push(c);
+                }
+                out.push('}');
+            }
+            '+' | '-' if (before.is_alphanumeric() || before == '}') && chars.peek().is_none_or(|c| c.is_whitespace()) => {
+                let _ = write!(out, "^{{{c}}}");
+            }
+            ' ' => out.push_str("\\ "),
+            _ => out.push(c),
+        }
+        before = c;
+    }
+    out.push('}');
+    // El espacio que separa una orden de lo que sigue tiene que ser corriente.
+    ["rightleftharpoons", "rightarrow", "leftarrow"].iter().fold(out, |out, name| out.replace(&format!("\\{name}\\ "), &format!("\\{name} ")))
 }
 
 /// La siguiente orden con nombre: (dónde empieza, nombre, dónde acaba el nombre).
@@ -851,12 +1055,15 @@ fn name_of(kind: &str, lang: Lang, capital: bool) -> String {
         ("table", Lang::Es) => "tabla",
         ("equation", Lang::Es) => "ecuación",
         ("chapter", Lang::Es) => "capítulo",
-        (_, Lang::Es) => "sección",
+        ("listing", Lang::Es) => "listado",
+        ("section", Lang::Es) => "sección",
         ("figure", Lang::En) => "figure",
         ("table", Lang::En) => "table",
         ("equation", Lang::En) => "equation",
         ("chapter", Lang::En) => "chapter",
-        (_, Lang::En) => "section",
+        ("listing", Lang::En) => "listing",
+        ("section", Lang::En) => "section",
+        (own, _) => own,
     };
     if capital {
         let mut chars = word.chars();
@@ -888,24 +1095,35 @@ fn resolve(text: &str, labels: &HashMap<String, Label>, bibitems: &[String], lan
         let mut out = Vec::new();
         for key in &keys {
             let Some(label) = labels.get(*key) else {
-                // Un teorema o un punto de una lista: esos los cuenta Pandoc.
-                let known = if ["cref", "Cref", "vref", "labelcref"].contains(&command) { "ref" } else { command };
-                out.push(format!("\\{known}{{{key}}}"));
+                out.push("??".into());
                 continue;
             };
+            if command == "nameref" && !label.title.is_empty() {
+                out.push(label.title.clone());
+                continue;
+            }
             let number = if command == "eqref" || label.kind == "equation" && matches!(command, "cref" | "Cref") { format!("({})", label.number) } else { label.number.clone() };
             let name = match command {
                 _ if label.kind == "item" => String::new(),
-                "autoref" | "Cref" => name_of(label.kind, lang, true) + "~",
-                "cref" => name_of(label.kind, lang, false) + "~",
+                "autoref" | "Cref" => name_of(&label.kind, lang, true) + "~",
+                "cref" => name_of(&label.kind, lang, false) + "~",
                 _ => String::new(),
             };
             // Las ecuaciones y los puntos de una lista no tienen sitio al que enlazar en Word.
-            out.push(if ["equation", "item"].contains(&label.kind) { format!("{name}{number}") } else { format!("\\hyperref[{key}]{{{name}{number}}}") });
+            out.push(if ["equation", "item", "listing"].contains(&label.kind.as_str()) { format!("{name}{number}") } else { format!("\\hyperref[{key}]{{{name}{number}}}") });
         }
         out.join(if lang == Lang::Es { " y " } else { " and " })
     })
     .into_owned()
+}
+
+/// El idioma que declara el documento y, si no dice nada, el que parece.
+pub fn language(source: &str) -> Lang {
+    super::super::spell::document_lang(source).unwrap_or_else(|| {
+        let body = source.split_once("\\begin{document}").map_or(source, |(_, body)| body).to_lowercase();
+        let count = |words: &[&str]| body.split(|c: char| !c.is_alphabetic()).filter(|w| words.contains(w)).count();
+        if count(&["the", "and", "of", "is", "to", "with", "in"]) > count(&["de", "la", "el", "que", "en", "los", "y"]) { Lang::En } else { Lang::Es }
+    })
 }
 
 /// Los nombres con los que un documento puede pedir una imagen, y dónde está.
@@ -960,8 +1178,33 @@ mod tests {
     }
 
     #[test]
+    fn terms_and_chemistry_are_written_out() {
+        let text = body("article", "\\newacronym{lan}{LAN}{red local}\\gls{lan} \\gls{lan} \\acrlong{lan} \\Gls{no}");
+        assert!(text.ends_with("red local (LAN) LAN red local \\Gls{no}"), "{text}");
+        assert_eq!(chemistry("H2O"), "\\mathrm{H_{2}O}");
+        assert_eq!(chemistry("SO4^2- + 2Na+"), "\\mathrm{SO_{4}^{2-}\\ +\\ 2Na^{+}}");
+        assert_eq!(chemistry("A -> B"), "\\mathrm{A\\ \\ \\rightarrow \\ B}");
+        assert_eq!(body("article", "\\begin{tblr}{ll}a&b\\\\c&d\\end{tblr}"), "\\begin{tabular}{ll}a&b\\\\c&d\\end{tabular}");
+        let text = body("book", "\\resizebox{1cm}{!}{x} \\nameref{q}\\chapter{Uno}\\label{q}");
+        assert!(text.starts_with("x Uno"), "{text}");
+    }
+
+    #[test]
     fn exams_become_lists() {
         let text = body("exam", "\\begin{questions}\\question[2] Uno\\begin{solution}[1cm]no\\end{solution}\\begin{choices}\\choice a\\CorrectChoice b\\end{choices}\\end{questions} \\numpoints");
         assert_eq!(text, "\\begin{enumerate}\\item (2 puntos)  Uno\\begin{enumerate}[A.]\\item  a\\item  b\\end{enumerate}\\end{enumerate} 2");
+    }
+
+    #[test]
+    fn unfinished_documents_never_fail() {
+        for template in super::super::super::templates::TEMPLATES.iter().filter(|t| ["examen", "poster", "laboratorio"].contains(&t.id)) {
+            let doc = template.es[0].1;
+            let at = doc.find("\\begin{document}").unwrap() + "\\begin{document}".len();
+            let (preamble, body) = doc.split_at(at);
+            for (cut, _) in body.char_indices() {
+                prepare(&format!("{preamble}{}", &body[..cut]), "hoy");
+                prepare(&format!("{preamble}{}", &body[cut..]), "hoy");
+            }
+        }
     }
 }

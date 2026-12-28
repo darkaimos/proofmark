@@ -183,6 +183,10 @@ impl Workspace {
                 match result {
                     Ok(done) => {
                         let note = match done.missing {
+                            0 if !done.unknown.is_empty() => Notification::warning(tf(
+                                "Documento de Word guardado, pero falta el texto de estas órdenes: {}. Pulsa aquí para abrirlo.",
+                                &[&done.unknown.join(", ")],
+                            )),
                             0 => Notification::success(t("Documento de Word guardado. Pulsa aquí para abrirlo.")),
                             n => Notification::warning(tf("Documento de Word guardado, pero {} imágenes no han pasado. Está marcado dónde van. Pulsa aquí para abrirlo.", &[&n])),
                         };

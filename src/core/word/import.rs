@@ -59,7 +59,7 @@ fn tidy(text: &str) -> String {
     static ITEM: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?m)^( *)\\item\n +(\S)").unwrap());
     static LABEL: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?m)^ *\\def\\labelenumi+\{\\arabic\{enumi+\}\.\}\n").unwrap());
     static BLANKS: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\n{3,}").unwrap());
-    let text = text.replace("\r\n", "\n");
+    let text = text.replace("\r\n", "\n").replace("\\tightlist\n", "");
     let text = LABEL.replace_all(&text, "");
     let text = ITEM.replace_all(&text, "$1\\item $2");
     let text = text

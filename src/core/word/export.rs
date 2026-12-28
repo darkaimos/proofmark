@@ -1,10 +1,11 @@
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock};
 use std::sync::atomic::AtomicBool;
 
 use anyhow::{Result, bail};
+use regex::Regex;
 
 use super::super::engine::{self, Engine};
 use super::super::i18n::{Lang, t};
@@ -22,6 +23,8 @@ const SHARP: f32 = 220.0;
 pub struct Exported {
     /// Dibujos o imágenes que no han pasado. En su sitio queda un aviso.
     pub missing: usize,
+    /// Órdenes con texto dentro que no se han entendido, y que por tanto falta.
+    pub unknown: Vec<String>,
 }
 
 /// Guarda el documento como `.docx`. `main` tiene que estar guardado en el disco.
@@ -31,7 +34,7 @@ pub fn export(pandoc: &Path, engine: Option<&Engine>, main: &Path, target: &Path
     if !source.contains("\\documentclass") {
         bail!(t("Ningún archivo .tex del proyecto tiene \\documentclass."));
     }
-    let lang = super::super::spell::document_lang(&source).unwrap_or(Lang::Es);
+    let lang = numbers::language(&source);
     let mut doc = numbers::prepare(&source, &today(lang));
     // Sin punto inicial: LaTeX no lee imágenes de carpetas ocultas.
     let temp = tempfile::Builder::new().prefix("proofmark").tempdir()?;
@@ -77,7 +80,7 @@ pub fn export(pandoc: &Path, engine: Option<&Engine>, main: &Path, target: &Path
         quote(say("Falta la imagen", Some(lang))),
         quote(say("Índice", Some(lang))),
         quote(say("Para que salgan las páginas, pulsa aquí con el botón derecho y elige «Actualizar campos».", Some(lang))),
-        quote(references_title(lang, doc.chapters)),
+        quote(doc.references_title.as_deref().unwrap_or(references_title(lang, doc.chapters))),
         doc.chapters,
         doc.titled || doc.class == "beamer",
         lang == Lang::Es,
@@ -87,7 +90,7 @@ pub fn export(pandoc: &Path, engine: Option<&Engine>, main: &Path, target: &Path
     let text = format!("{}\\begin{{document}}{}\\end{{document}}\n", doc.preamble, doc.body);
     let mut command = Command::new(pandoc);
     // En la carpeta del proyecto, para que encuentre los paquetes propios.
-    command.current_dir(root).args(["-f", "latex", "-t", "docx"]);
+    command.current_dir(root).args(["-f", "latex", "-t", "docx", "--verbose"]);
     command.arg(write("documento.tex", text.as_bytes())?);
     command.arg("--reference-doc").arg(write("estilo.docx", LOOK)?);
     command.arg("-M").arg(if lang == Lang::Es { "lang=es-ES" } else { "lang=en-US" });
@@ -104,9 +107,40 @@ pub fn export(pandoc: &Path, engine: Option<&Engine>, main: &Path, target: &Path
     }
     let out = temp.path().join("salida.docx");
     command.arg("-o").arg(&out);
-    run(&mut command)?;
+    let said = run(&mut command)?;
     std::fs::copy(&out, target)?;
-    Ok(Exported { missing })
+    Ok(Exported { missing, unknown: unknown(&said, doc.preamble.lines().count()) })
+}
+
+/// Lo que Pandoc dice haberse saltado, sin lo que solo es formato.
+fn unknown(said: &str, preamble: usize) -> Vec<String> {
+    static SKIPPED: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?s)Skipped '(\\[A-Za-z]+)([^\n]*?)' at [^\n]*?line (\d+)").unwrap());
+    static WORDS: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\{[^{}\\]*\p{L}{2}").unwrap());
+    const FORMAT: &str = " begin end vspace hspace setlength addtolength setcounter addtocounter stepcounter refstepcounter label pagestyle thispagestyle pagenumbering color \
+        definecolor colorlet hypersetup lstset sisetup tcbset captionsetup setlist geometry newgeometry selectlanguage foreignlanguage markboth markright markright \
+        addcontentsline addtocontents phantomsection index usepackage bibliographystyle renewcommand fontsize fontfamily fontseries usefont linespread rule usetheme \
+        setbeamertemplate setbeamercolor setbeamerfont rowcolor cellcolor columncolor arrayrulecolor pagecolor hyphenation graphicspath nocite inserttitle includepdf ";
+    let mut out: Vec<String> = SKIPPED
+        .captures_iter(said)
+        .filter(|c| c[3].parse::<usize>().is_ok_and(|line| line > preamble) && WORDS.is_match(&c[2]))
+        .map(|c| c[1].to_string())
+        .filter(|name| !FORMAT.split_whitespace().any(|known| known == &name[1..]))
+        .collect();
+    out.sort();
+    out.dedup();
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_lost_text_is_reported() {
+        let said = "[INFO] Skipped '\\foo{hola mundo}' at x.tex line 9 column 1\n[INFO] Skipped '\\vspace{2cm}' at x.tex line 9 column 1\n\
+            [INFO] Skipped '\\bar{3}' at x.tex line 9 column 1\n[INFO] Skipped '\\pre{texto}' at x.tex line 2 column 1\n[INFO] Skipped '\\foo{otra vez}' at x.tex line 10 column 1";
+        assert_eq!(unknown(said, 5), ["\\foo"]);
+    }
 }
 
 /// Citas con número, y si la lista va por orden alfabético. `None`: con autor y año.
@@ -141,7 +175,10 @@ fn drawings(doc: &Prepared, engine: Option<&Engine>, root: &Path, temp: &Path) -
         }
     }
     let _ = std::fs::create_dir_all(&work);
-    let mut text = doc.preamble.clone();
+    // La bibliografía no pinta nada aquí, y obligaría a llamar a otros programas.
+    static REFERENCES: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"\\usepackage\s*(?:\[[^\]]*\])?\s*\{(?:biblatex|natbib|cleveref)\}|\\(?:addbibresource|bibliographystyle)\s*\{[^{}]*\}").unwrap());
+    let mut text = REFERENCES.replace_all(&doc.preamble, "").into_owned();
     text.push_str("\n\\usepackage[active,tightpage]{preview}\n\\setlength{\\PreviewBorder}{2pt}\n\\begin{document}\n");
     for line in &doc.settings {
         let _ = writeln!(text, "{line}");
