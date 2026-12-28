@@ -22,10 +22,8 @@ Un editor de escritorio, libre y gratuito. Sin cuenta, sin límites y sin instal
 
 ## Novedades
 
-**En versión previa, llega con la 0.3**
+**0.3**
 - Abre un documento de Word o LibreOffice como LaTeX, y guarda tu trabajo como documento de Word.
-
-Ya puedes [probar la versión previa](https://github.com/darkaimos/proofmark/releases).
 
 **0.2**
 - Las fórmulas se dibujan mientras las escribes.
@@ -85,7 +83,7 @@ Ya puedes [probar la versión previa](https://github.com/darkaimos/proofmark/rel
 - Una revisión antes de entregar encuentra referencias rotas, notas olvidadas, palabras repetidas, imágenes borrosas,
   texto fuera del margen y restos de la plantilla.
 
-**Trabajar con quien usa Word** *(versión previa)*
+**Trabajar con quien usa Word**
 - Abre un `.docx` o un `.odt`: sale un LaTeX limpio con sus títulos, tablas, imágenes, ecuaciones y notas al pie. Los
   comentarios pasan a ser notas y las referencias cruzadas siguen funcionando.
 - Guarda como `.docx`: las ecuaciones se pueden editar en Word, las citas y los números coinciden con los del PDF, y los

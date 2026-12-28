@@ -22,10 +22,8 @@ A free, open source desktop editor. No account, no limits, no LaTeX to install f
 
 ## What's new
 
-**In preview, coming in 0.3**
+**0.3**
 - Open a Word or LibreOffice document as LaTeX, and save your work as a Word document.
-
-You can already [try the preview](https://github.com/darkaimos/proofmark/releases).
 
 **0.2**
 - Formulas drawn while you type them.
@@ -84,7 +82,7 @@ You can already [try the preview](https://github.com/darkaimos/proofmark/release
 - One check before submitting finds broken references, forgotten notes, repeated words, blurry images, text outside the
   margin and leftovers from the template.
 
-**Work with people who use Word** *(preview)*
+**Work with people who use Word**
 - Open a `.docx` or `.odt`: you get clean LaTeX with its headings, tables, pictures, equations and footnotes. Comments
   become notes and cross-references keep working.
 - Save as `.docx`: equations can be edited in Word, citations and numbers match the PDF, and TikZ drawings go in as
