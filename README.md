@@ -24,6 +24,7 @@ A free, open source desktop editor. No account, no limits, no LaTeX to install f
 
 **In preview, coming in 0.4**
 - A PDF with your changes marked, to show whoever reviews your work.
+- Your own templates: save any project as a template, such as the one your university asks for.
 
 You can already [try the preview](https://github.com/darkaimos/proofmark/releases).
 

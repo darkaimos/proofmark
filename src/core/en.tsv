@@ -653,3 +653,12 @@ Guardado. Palabras añadidas: {}. Quitadas: {}. Pulsa aquí para abrirlo.	Saved.
 Esa versión no tiene ningún documento que comparar.	That version has no document to compare.
 El texto es igual en las dos versiones.	The text is the same in both versions.
 El documento no se puede compilar. Arregla primero los errores que salen en «Problemas».	The document can't be compiled. First fix the errors shown in “Problems”.
+Guardar como plantilla…	Save as template…
+Guardar como plantilla	Save as template
+Plantilla tuya	Your template
+Quitar esta plantilla	Remove this template
+Ya tienes una plantilla llamada «{}». Usa otro nombre o quita antes la otra en la pantalla de inicio.	You already have a template called “{}”. Use another name or first remove the other one on the start screen.
+El proyecto ocupa más de {} MB. Quita los archivos grandes y prueba otra vez.	The project takes up more than {} MB. Remove the large files and try again.
+Plantilla guardada. La tienes la primera en la pantalla de inicio.	Template saved. It's at the top of the start screen.
+¿Quitar la plantilla «{}»?	Remove the template “{}”?
+Va a la papelera del sistema. Los documentos que hiciste con ella no cambian.	It goes to the system's recycle bin. The documents you made from it don't change.

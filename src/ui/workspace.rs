@@ -39,6 +39,7 @@ use super::notes::Notes;
 use super::palette::{self, Palette};
 use super::past::{self, Past};
 use super::viewer::{Viewer, ViewerEvent};
+use super::welcome::Pick;
 use super::word::Working;
 use super::*;
 use crate::core::complete::Index;
@@ -53,6 +54,7 @@ use crate::core::project::{self, Entry, FileKind};
 use crate::core::settings::{Settings, ThemeChoice, documents_dir};
 use crate::core::spell::{self, SpellChoice, Speller};
 use crate::core::table::{self, Table};
+use crate::core::own_templates::OwnTemplates;
 use crate::core::templates::TEMPLATES;
 use crate::core::{import, install, synctex::SyncTex, word};
 
@@ -160,7 +162,8 @@ pub struct Workspace {
     pub(super) outline: Vec<(PathBuf, Heading)>,
     words: usize,
     installing: Option<f32>,
-    pub(super) template: usize,
+    pub(super) template: Pick,
+    pub(super) own_templates: Vec<String>,
     pub(super) name_input: Entity<InputState>,
     pub(super) create_error: Option<SharedString>,
     table_size: (usize, usize),
@@ -251,7 +254,8 @@ impl Workspace {
             outline: Vec::new(),
             words: 0,
             installing: None,
-            template: 0,
+            template: Pick::BuiltIn(0),
+            own_templates: OwnTemplates::of_user().map(|own| own.list()).unwrap_or_default(),
             name_input,
             create_error: None,
             table_size: (0, 0),
@@ -346,7 +350,12 @@ impl Workspace {
         let name = if typed.trim().is_empty() { t("Mi documento") } else { typed.trim() };
         let result = project::valid_name(name).map_err(|e| e.to_string()).and_then(|name| {
             let folder = documents_dir().join(name);
-            TEMPLATES[self.template].create(&folder, lang()).map(|_| folder).map_err(|e| match e.kind() {
+            let made = match (&self.template, OwnTemplates::of_user()) {
+                (Pick::Own(name), Some(own)) => own.create(name, &folder),
+                (Pick::Own(_), None) => Err(std::io::ErrorKind::NotFound.into()),
+                (Pick::BuiltIn(ix), _) => TEMPLATES[*ix].create(&folder, lang()).map(|_| ()),
+            };
+            made.map(|_| folder).map_err(|e| match e.kind() {
                 std::io::ErrorKind::AlreadyExists => tf("Ya hay un documento llamado «{}».", &[&name]),
                 _ => tf("No se pudo crear: {}", &[&e]),
             })
@@ -1858,6 +1867,7 @@ impl Workspace {
             import: act(|this, window, cx| this.pick_zip(window, cx)),
             review: self.project.is_some().then(|| act(|this, window, cx| this.start_review(window, cx))),
             export: self.build.pdf.is_some().then(|| act(|this, window, cx| this.export(window, cx))),
+            template: self.project.is_some().then(|| act(|this, window, cx| this.save_template(window, cx))),
             word: self.project.is_some().then(|| act(|this, window, cx| this.export_word(window, cx))),
             reveal: self.project.is_some().then(|| {
                 act(|this, _, cx| {
@@ -2859,6 +2869,7 @@ struct MainMenu {
     import: Click,
     export: Option<Click>,
     word: Option<Click>,
+    template: Option<Click>,
     review: Option<Click>,
     updates: (bool, Click),
     reveal: Option<Click>,
@@ -2889,7 +2900,8 @@ impl MainMenu {
             .separator()
             .item(item(t("Revisar antes de entregar"), self.review.unwrap_or_else(|| nothing.clone())).icon(IconName::ListChecks).disabled(review_off))
             .item(item(t("Exportar PDF…"), self.export.unwrap_or_else(|| nothing.clone())).icon(IconName::Download).action(Box::new(ExportPdf)).disabled(export_off))
-            .item(item(t("Exportar a Word…"), self.word.unwrap_or(nothing)).icon(IconName::FileOutput).disabled(review_off))
+            .item(item(t("Exportar a Word…"), self.word.unwrap_or_else(|| nothing.clone())).icon(IconName::FileOutput).disabled(review_off))
+            .item(item(t("Guardar como plantilla…"), self.template.unwrap_or(nothing)).icon(IconName::LayoutTemplate).disabled(review_off))
             .separator()
             .item(item(t("Ajustar líneas largas"), self.wrap.1).checked(self.wrap.0))
             .item(item(t("Vista previa de fórmulas"), self.formulas.1).checked(self.formulas.0))

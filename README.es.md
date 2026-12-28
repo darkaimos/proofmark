@@ -24,6 +24,7 @@ Un editor de escritorio, libre y gratuito. Sin cuenta, sin límites y sin instal
 
 **En versión previa, llega con la 0.4**
 - Un PDF con tus cambios marcados, para enseñárselo a quien te revisa.
+- Tus propias plantillas: guarda cualquier proyecto como plantilla, por ejemplo la que pide tu universidad.
 
 Ya puedes [probar la versión previa](https://github.com/darkaimos/proofmark/releases).
 

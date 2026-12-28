@@ -4,13 +4,16 @@ use gpui::prelude::FluentBuilder as _;
 use gpui::*;
 use gpui_component::button::{Button, ButtonVariants as _};
 use gpui_component::input::Input;
+use gpui_component::notification::Notification;
 use gpui_component::scroll::ScrollableElement as _;
-use gpui_component::{ActiveTheme as _, Icon, StyledExt as _, h_flex, v_flex};
+use gpui_component::{ActiveTheme as _, Icon, Sizable as _, StyledExt as _, WindowExt as _, h_flex, v_flex};
 use gpui_kit_assets::IconName;
 
 use super::theme;
 use super::workspace::Workspace;
 use crate::core::i18n::{t, tf};
+use crate::core::own_templates::{MAX_MB, OwnTemplates};
+use crate::core::project;
 use crate::core::settings::documents_dir;
 use crate::core::templates::TEMPLATES;
 
@@ -35,11 +38,74 @@ const SIDE: f32 = 260.;
 const NEW: f32 = 684.;
 const GAP: f32 = 56.;
 
+/// La plantilla elegida.
+#[derive(Clone, PartialEq, Eq)]
+pub(super) enum Pick {
+    BuiltIn(usize),
+    Own(String),
+}
+
 impl Workspace {
+    fn refresh_templates(&mut self, cx: &mut Context<Self>) {
+        self.own_templates = OwnTemplates::of_user().map(|own| own.list()).unwrap_or_default();
+        if matches!(&self.template, Pick::Own(name) if !self.own_templates.contains(name)) {
+            self.template = Pick::BuiltIn(0);
+        }
+        cx.notify();
+    }
+
+    /// Guarda una copia del proyecto para empezar otros a partir de ella.
+    pub(super) fn save_template(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let (Some(project), Some(own)) = (&self.project, OwnTemplates::of_user()) else { return };
+        let root = project.root.clone();
+        let name = root.file_name().unwrap_or_default().to_string_lossy().into_owned();
+        self.save_all(cx);
+        self.ask_name(
+            t("Guardar como plantilla"),
+            &name,
+            project::valid_name,
+            move |this, name, window, cx| {
+                own.save(&root, name).map_err(|error| match error.kind() {
+                    std::io::ErrorKind::AlreadyExists => tf("Ya tienes una plantilla llamada «{}». Usa otro nombre o quita antes la otra en la pantalla de inicio.", &[&name]),
+                    std::io::ErrorKind::FileTooLarge => tf("El proyecto ocupa más de {} MB. Quita los archivos grandes y prueba otra vez.", &[&MAX_MB]),
+                    _ => tf("No se pudo guardar: {}", &[&error]),
+                })?;
+                this.refresh_templates(cx);
+                window.push_notification(Notification::success(t("Plantilla guardada. La tienes la primera en la pantalla de inicio.")), cx);
+                Ok(())
+            },
+            window,
+            cx,
+        );
+    }
+
+    fn remove_template(&mut self, name: String, window: &mut Window, cx: &mut Context<Self>) {
+        let weak = cx.entity().downgrade();
+        window.open_alert_dialog(cx, move |alert, _, _| {
+            let (weak, name) = (weak.clone(), name.clone());
+            alert
+                .title(tf("¿Quitar la plantilla «{}»?", &[&name]))
+                .description(t("Va a la papelera del sistema. Los documentos que hiciste con ella no cambian."))
+                .confirm()
+                .ok_text(t("Mover a la papelera"))
+                .cancel_text(t("Cancelar"))
+                .on_ok(move |_, window, cx| {
+                    let _ = weak.update(cx, |this, cx| {
+                        let Some(own) = OwnTemplates::of_user() else { return };
+                        if let Err(error) = trash::delete(own.path(&name)) {
+                            this.error(tf("No se pudo mover a la papelera: {}", &[&error]), window, cx);
+                        }
+                        this.refresh_templates(cx);
+                    });
+                    true
+                })
+        });
+    }
+
     pub(super) fn render_welcome(&mut self, window: &Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.theme().clone();
         let recents = theme::heading(t("Recientes"), cx).px_2().pb_1();
-        let selected = self.template;
+        let selected = self.template.clone();
         let location = documents_dir();
         let recent: Vec<_> = self.settings.recent.iter().take(8).cloned().collect();
         let home = dirs::home_dir();
@@ -49,10 +115,18 @@ impl Workspace {
             inside.unwrap_or(path).display().to_string()
         };
 
-        let cards = TEMPLATES.iter().enumerate().map(|(ix, template)| {
-            let active = ix == selected;
+        let builtin = TEMPLATES
+            .iter()
+            .enumerate()
+            .map(|(ix, template)| (Pick::BuiltIn(ix), icon(template.id), t(template.name).to_string(), t(template.description)));
+        let own = self.own_templates.iter().map(|name| (Pick::Own(name.clone()), IconName::LayoutTemplate, name.clone(), t("Plantilla tuya")));
+        let cards: Vec<_> = own.chain(builtin).enumerate().map(|(ix, (pick, icon, name, description))| {
+            let active = pick == selected;
+            let mine = matches!(pick, Pick::Own(_)).then(|| name.clone());
             h_flex()
                 .id(("plantilla", ix))
+                .group("plantilla")
+                .relative()
                 .w(px(220.))
                 .flex_none()
                 .p_3()
@@ -65,7 +139,7 @@ impl Workspace {
                 .cursor_pointer()
                 .hover(|s| s.border_color(theme.primary.opacity(0.6)))
                 .child(
-                    Icon::new(icon(template.id))
+                    Icon::new(icon)
                         .size_5()
                         .mt(px(2.))
                         .text_color(if active { theme.primary } else { theme.muted_foreground }),
@@ -74,15 +148,27 @@ impl Workspace {
                     v_flex()
                         .flex_1()
                         .min_w_0()
-                        .child(div().font_semibold().child(t(template.name)))
-                        .child(div().text_sm().text_color(theme.muted_foreground).child(t(template.description))),
+                        .child(div().font_semibold().child(name))
+                        .child(div().text_sm().text_color(theme.muted_foreground).child(description)),
                 )
+                .when_some(mine, |this, name| {
+                    this.child(
+                        div().absolute().top_1().right_1().invisible().group_hover("plantilla", |s| s.visible()).child(
+                            Button::new(("quitar-plantilla", ix)).ghost().xsmall().icon(IconName::Trash).tooltip(t("Quitar esta plantilla")).on_click(
+                                cx.listener(move |this, _, window, cx| {
+                                    cx.stop_propagation();
+                                    this.remove_template(name.clone(), window, cx);
+                                }),
+                            ),
+                        ),
+                    )
+                })
                 .on_click(cx.listener(move |this, _, window, cx| {
-                    this.template = ix;
+                    this.template = pick.clone();
                     this.name_input.update(cx, |input, cx| input.focus(window, cx));
                     cx.notify();
                 }))
-        });
+        }).collect();
 
         let create = v_flex()
             .flex_1()

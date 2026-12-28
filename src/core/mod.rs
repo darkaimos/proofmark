@@ -15,6 +15,7 @@ pub mod math;
 pub mod names;
 pub mod notes;
 pub mod outline;
+pub mod own_templates;
 pub mod palette;
 pub mod pdf;
 pub mod project;
