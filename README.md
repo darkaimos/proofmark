@@ -18,7 +18,7 @@ A free, open source desktop editor. No account, no limits, no LaTeX to install f
 
 </div>
 
-![Proofmark with the code on the left and the PDF on the right](docs/en/editor.png)
+![Writing in Proofmark: the formula is drawn as you type, a snippet turns into text and the PDF updates by itself](docs/en/proofmark.gif)
 
 ## What's new
 

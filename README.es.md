@@ -18,7 +18,7 @@ Un editor de escritorio, libre y gratuito. Sin cuenta, sin límites y sin instal
 
 </div>
 
-![Proofmark con el código a la izquierda y el PDF a la derecha](docs/es/editor.png)
+![Escribiendo en Proofmark: la fórmula se dibuja al escribirla, un fragmento se cambia por su texto y el PDF se actualiza solo](docs/es/proofmark.gif)
 
 ## Novedades
 
