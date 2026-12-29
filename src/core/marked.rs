@@ -12,7 +12,7 @@ use std::time::{Duration, Instant};
 
 use anyhow::{Context as _, Result, bail};
 use regex::Regex;
-use similar::{Algorithm, DiffOp, capture_diff_slices_deadline};
+use similar::{Algorithm, capture_diff_slices_deadline};
 
 use super::engine::{self, Engine};
 use super::history::{History, Version};
@@ -51,7 +51,7 @@ pub fn marked(engine: &Engine, history: &History, version: &Version, main: &Path
     project::copy_to(root, &work, 200_000_000)?;
     let target = work.join("pmk-cambios.tex");
     let program: String = std::fs::read_to_string(main)?.lines().take(5).filter(|l| l.contains("!TeX") || l.contains("!TEX")).fold(String::new(), |all, l| all + l + "\n");
-    let mut last = None;
+    let mut first = None;
     for care in [Care::None, Care::NoFormulas, Care::OnlyOutside] {
         let (text, added, removed) = mark(&old, &new, care);
         if added + removed == 0 {
@@ -64,18 +64,21 @@ pub fn marked(engine: &Engine, history: &History, version: &Version, main: &Path
         }
         let ok = out.ok;
         if let Some(pdf) = out.pdf {
-            last = Some(Marked { pdf, added, removed, clean: ok && care == Care::None });
+            let done = Marked { pdf, added, removed, clean: ok && care == Care::None };
             if ok {
-                break;
+                return Ok(Some(done));
             }
+            // Si nada compila limpio, el fallo es del documento: vale el que más marcas tiene.
+            first.get_or_insert(done);
         }
     }
-    last.map(Some).context(t("El documento no se puede compilar. Arregla primero los errores que salen en «Problemas»."))
+    first.map(Some).context(t("El documento no se puede compilar. Arregla primero los errores que salen en «Problemas»."))
 }
 
 /// Cuánto se evita, si lo anterior no ha compilado.
-#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord)]
 enum Care {
+    #[default]
     None,
     /// Las fórmulas antiguas pueden usar órdenes que ya no existen.
     NoFormulas,
@@ -145,56 +148,18 @@ fn mark(old: &str, new: &str, care: Care) -> (String, usize, usize) {
     let split = |text: &str| text.find("\\begin{document}").map_or((0, 0), |at| (at, at + "\\begin{document}".len()));
     let (old_body, (new_at, new_from)) = (&old[split(old).1..], split(new));
     let new_body = &new[new_from..];
-    let (a, b) = (tokens(old_body), tokens(new_body));
-    let (keys_a, keys_b): (Vec<Cow<str>>, Vec<Cow<str>>) = (a.iter().map(Token::key).collect(), b.iter().map(Token::key).collect());
-    let deadline = Some(Instant::now() + Duration::from_secs(20));
-    let ops = capture_diff_slices_deadline(Algorithm::Patience, &keys_a, &keys_b, deadline);
-
-    let mut writer = Writer {
-        out: format!("{}{PREAMBLE}{}", &new[..new_at], &new[new_at..new_from]),
-        care,
-        lost: lost_commands(old, new),
-        place: Place::Text,
-        depth: 0,
-        tables: 0,
-        pending: Vec::new(),
-        added: 0,
-        removed: 0,
-    };
-    // (quitado, puesto, cambia)
-    let mut parts: Vec<(&[Token], &[Token], bool)> = Vec::new();
-    for op in ops {
-        let (tag, from, to) = op.as_tag_tuple();
-        let changes = tag != similar::DiffTag::Equal;
-        // Dos cambios separados solo por un espacio se leen mejor juntos.
-        let blank = !changes && b[to.clone()].iter().all(|t| t.kind == Kind::Space) && matches!(op, DiffOp::Equal { .. });
-        parts.push((&a[from], &b[to], changes || blank));
-    }
-    let mut ix = 0;
-    while ix < parts.len() {
-        if !parts[ix].2 {
-            parts[ix].1.iter().for_each(|token| writer.keep(token));
-            ix += 1;
-            continue;
-        }
-        let end = ix + parts[ix..].iter().take_while(|p| p.2).count();
-        let gone: Vec<Token> = parts[ix..end].iter().flat_map(|p| p.0).copied().collect();
-        let come: Vec<Token> = parts[ix..end].iter().flat_map(|p| p.1).copied().collect();
-        if gone.iter().map(Token::key).eq(come.iter().map(Token::key)) {
-            come.iter().for_each(|token| writer.keep(token));
-        } else {
-            writer.pending.extend(gone);
-            writer.add(&come);
-        }
-        ix = end;
-    }
+    let mut writer = Writer { care, lost: lost_commands(old, new), ..Writer::default() };
+    let head = if care == Care::None { writer.fields(&old[..split(old).0], &new[..new_at]) } else { new[..new_at].to_string() };
+    writer.out = format!("{head}{PREAMBLE}{}", &new[new_at..new_from]);
+    writer.compare(old_body, new_body);
     writer.flush();
     (writer.out, writer.added, writer.removed)
 }
 
 /// Dónde se puede meter texto suelto.
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
 enum Place {
+    #[default]
     Text,
     /// Al empezar una casilla: podría venir un `\multicolumn`, que tiene que ser lo primero.
     Cell,
@@ -204,6 +169,7 @@ enum Place {
     List,
 }
 
+#[derive(Default)]
 struct Writer<'a> {
     out: String,
     care: Care,
@@ -219,6 +185,77 @@ struct Writer<'a> {
 }
 
 impl<'a> Writer<'a> {
+    fn compare(&mut self, old: &'a str, new: &'a str) {
+        let (a, b) = (tokens(old), tokens(new));
+        let (keys_a, keys_b): (Vec<Cow<str>>, Vec<Cow<str>>) = (a.iter().map(Token::key).collect(), b.iter().map(Token::key).collect());
+        let deadline = Some(Instant::now() + Duration::from_secs(20));
+        let ops = capture_diff_slices_deadline(Algorithm::Patience, &keys_a, &keys_b, deadline);
+        // (quitado, puesto, cambia)
+        let mut parts: Vec<(&[Token], &[Token], bool)> = Vec::new();
+        for op in ops {
+            let (tag, from, to) = op.as_tag_tuple();
+            let changes = tag != similar::DiffTag::Equal;
+            // Dos cambios separados solo por un espacio se leen mejor juntos.
+            let blank = !changes && b[to.clone()].iter().all(|t| t.kind == Kind::Space);
+            parts.push((&a[from], &b[to], changes || blank));
+        }
+        let mut ix = 0;
+        while ix < parts.len() {
+            if !parts[ix].2 {
+                parts[ix].1.iter().for_each(|token| self.keep(token));
+                ix += 1;
+                continue;
+            }
+            let end = ix + parts[ix..].iter().take_while(|p| p.2).count();
+            let gone: Vec<Token> = parts[ix..end].iter().flat_map(|p| p.0).copied().collect();
+            let come: Vec<Token> = parts[ix..end].iter().flat_map(|p| p.1).copied().collect();
+            if gone.iter().map(Token::key).eq(come.iter().map(Token::key)) {
+                come.iter().for_each(|token| self.keep(token));
+            } else {
+                self.pending.extend(gone);
+                self.add(&come);
+            }
+            ix = end;
+        }
+    }
+
+    /// El título, el autor y los datos de la portada, que están en el preámbulo.
+    fn fields(&mut self, old: &'a str, new: &'a str) -> String {
+        static FIELD: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\\(?:title|subtitle|author|date|institute)\s*(?:\[[^\]]*\])?\s*\{|\\newcommand\*?\s*\{?(\\[A-Za-z]+)\}?\s*\{").unwrap());
+        let places = |text: &'a str| -> Vec<(String, std::ops::Range<usize>)> {
+            FIELD
+                .captures_iter(text)
+                .filter_map(|c| {
+                    let (all, own) = (c.get(0)?, c.get(1));
+                    let end = brace(text, all.end() - 1)? - 1;
+                    let inside = &text[all.end()..end];
+                    // De las órdenes propias, solo las que son un texto: `\newcommand{\autor}{Ana Ruiz}`.
+                    let plain = own.is_none() || inside.starts_with(char::is_uppercase) && !inside.contains(['\\', '#', '$', '=']);
+                    let name = own.map_or_else(|| name(all.as_str()), |m| m.as_str());
+                    plain.then(|| (name.to_string(), all.end()..end))
+                })
+                .collect()
+        };
+        let before = places(old);
+        let mut out = String::new();
+        let mut from = 0;
+        for (name, range) in places(new) {
+            let Some((_, was)) = before.iter().find(|(other, _)| *other == name) else { continue };
+            if range.start < from {
+                continue;
+            }
+            out.push_str(&new[from..range.start]);
+            from = range.end;
+            self.depth = 1;
+            self.compare(&old[was.clone()], &new[range]);
+            self.flush();
+            self.depth = 0;
+            out.push_str(std::mem::take(&mut self.out).trim_end());
+        }
+        out.push_str(&new[from..]);
+        out
+    }
+
     fn keep(&mut self, token: &Token<'a>) {
         self.before(token);
         self.out.push_str(token.text);
@@ -344,6 +381,7 @@ impl<'a> Writer<'a> {
         };
         // Se cambia de párrafo solo si después viene algo.
         let mut turn = false;
+        let mut heading = false;
         for token in &gone {
             let shown = match token.kind {
                 Kind::Word => true,
@@ -359,11 +397,14 @@ impl<'a> Writer<'a> {
                     false
                 }
                 Kind::Shape => {
+                    // Lo que sigue al título de un apartado quitado, en otro renglón.
+                    turn |= heading && token.text == "}";
+                    heading = HEADINGS.contains(&name(token.text)) || heading && token.text != "}";
                     turn |= ITEMS.contains(&name(token.text)) || token.text.starts_with("\\begin{") || token.text.starts_with("\\end{") || HEADINGS.contains(&name(token.text));
                     run.push(' ');
                     false
                 }
-                Kind::Image => false,
+                Kind::Image => true,
             };
             if !shown {
                 continue;
@@ -383,7 +424,7 @@ impl<'a> Writer<'a> {
                     run.push_str(token.text);
                 }
                 // Puede que ya no esté en la bibliografía.
-                Kind::Cite => {
+                Kind::Cite | Kind::Image => {
                     let keys = token.text.rsplit('{').next().unwrap_or("").trim_end_matches('}').replace('_', "\\_");
                     let _ = write!(run, "[{keys}]");
                 }
@@ -446,6 +487,11 @@ fn block(text: &str) -> String {
 
 /// Una ecuación antigua, sin número ni etiqueta: no puede mover los números de ahora.
 fn unnumbered(text: &str) -> String {
+    static LISTING: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\b(?:caption|label)\s*=\s*(?:\{(?:[^{}]|\{[^{}]*\})*\}|[^,\]]+)\s*,?").unwrap());
+    if text.starts_with("\\begin{lstlisting}[") {
+        let end = bracket(text, "\\begin{lstlisting}".len()).unwrap_or(0);
+        return format!("{}{}", LISTING.replace_all(&text[..end], ""), &text[end..]);
+    }
     static LABEL: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\\label\s*\{[^{}]*\}|\\tag\*?\s*\{[^{}]*\}|\\(?:nonumber|notag)\b").unwrap());
     let text = LABEL.replace_all(text, "");
     // Una línea en blanco dentro de una fórmula es un error.
@@ -701,6 +747,15 @@ mod tests {
         assert!(table.contains("a\\\\\\hline\\end{tabular}"), "{table}");
         assert!(body("x", "\\begin{verbatim}\n a\n\\end{verbatim}").contains("{\\color{PMKadd}\\begin{verbatim}\n a\n\\end{verbatim}\n}"));
         assert!(body("\\begin{equation}a\\label{e}\\end{equation}", "b").contains("{\\color{PMKdel}\\[a\\]}"));
+    }
+
+    #[test]
+    fn the_title_page_is_compared_too() {
+        let doc = |title: &str, name: &str| format!("\\documentclass{{a}}\\title[x]{{{title}}}\\newcommand{{\\autor}}{{{name}}}\\newcommand{{\\n}}[1]{{#1}}\\begin{{document}}Hola\\end{{document}}");
+        let (text, added, removed) = mark(&doc("Uno viejo", "Ana"), &doc("Uno nuevo", "Eva"), Care::None);
+        assert!(text.contains("\\title[x]{Uno \\PMKdel{viejo} \\PMKadd{nuevo}}") && text.contains("{\\autor}{\\PMKdel{Ana} \\PMKadd{Eva}}"), "{text}");
+        assert_eq!((added, removed), (2, 2));
+        assert!(unnumbered("\\begin{lstlisting}[language=C, caption={a, b}, label=x]\nz").starts_with("\\begin{lstlisting}[language=C,  ]"));
     }
 
     #[test]

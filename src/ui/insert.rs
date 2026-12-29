@@ -2,6 +2,7 @@
 
 use std::ops::Range;
 
+use crate::core::fragments::{CARET, expand};
 use crate::core::outline::strip_comment;
 
 #[derive(Clone, Debug)]
@@ -12,6 +13,8 @@ pub enum Snippet {
     Block(String),
     /// Una línea propia encima de la del cursor, con la misma sangría.
     Above(&'static str),
+    /// Un fragmento propio, donde está el cursor. `@@` es el cursor y recibe la selección.
+    Text(String),
     /// Una línea de lista por cada línea seleccionada.
     List(&'static str),
 }
@@ -91,6 +94,16 @@ pub fn apply(text: &str, selection: Range<usize>, snippet: &Snippet) -> (Range<u
             let indent: String = text[line..].chars().take_while(|c| *c == ' ' || *c == '\t').collect();
             let caret = line + indent.len() + start.len();
             (line..line, format!("{indent}{start}\n"), caret..caret)
+        }
+        Snippet::Text(body) => {
+            let line = text[..selection.start].rfind('\n').map_or(0, |i| i + 1);
+            let indent: String = text[line..selection.start].chars().take_while(|c| *c == ' ' || *c == '\t').collect();
+            let (mut out, back) = expand(body, &indent);
+            let at = out.len() - back;
+            let kept = if body.contains(CARET) { selected } else { "" };
+            out.insert_str(at, kept);
+            let start = selection.start + at;
+            (selection, out, start..start + kept.len())
         }
         Snippet::Block(body) => block(text, selection.clone(), body, selected),
         Snippet::List(environment) => {
@@ -244,6 +257,12 @@ mod tests {
         assert_eq!(run("  hola <>mundo", eq()), "  hola \n  \\begin{x}\n    <>\n  \\end{x}\n  mundo");
         assert_eq!(run("<>\n", eq()), "\\begin{x}\n  <>\n\\end{x}\n");
         assert_eq!(run("<uno\n dos>", Snippet::List("itemize")), "\\begin{itemize}\n  \\item uno\n  \\item dos<>\n\\end{itemize}");
+    }
+
+    #[test]
+    fn own_fragments_go_where_the_caret_is() {
+        assert_eq!(run("  ho<x>la", Snippet::Text("a{@@}\nb".into())), "  hoa{<x>}\n  bla");
+        assert_eq!(run("ho<x>la", Snippet::Text("ab".into())), "hoab<>la");
     }
 
     #[test]

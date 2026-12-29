@@ -40,6 +40,12 @@ impl OwnTemplates {
         copy(root, &self.path(name))
     }
 
+    /// La que había con ese nombre va a la papelera.
+    pub fn replace(&self, root: &Path, name: &str) -> anyhow::Result<()> {
+        trash::delete(self.path(name))?;
+        Ok(self.save(root, name)?)
+    }
+
     pub fn create(&self, name: &str, folder: &Path) -> io::Result<()> {
         if let Some(parent) = folder.parent() {
             std::fs::create_dir_all(parent)?;

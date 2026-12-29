@@ -25,6 +25,8 @@ Un editor de escritorio, libre y gratuito. Sin cuenta, sin límites y sin instal
 **En versión previa, llega con la 0.4**
 - Un PDF con tus cambios marcados, para enseñárselo a quien te revisa.
 - Tus propias plantillas: guarda cualquier proyecto como plantilla, por ejemplo la que pide tu universidad.
+- Tus propios fragmentos: escribe una palabra corta y se cambia por el texto o el código que guardaste.
+- Un objetivo de palabras para cada documento, con lo que llevas siempre a la vista.
 
 Ya puedes [probar la versión previa](https://github.com/darkaimos/proofmark/releases).
 
@@ -81,6 +83,7 @@ Ya puedes [probar la versión previa](https://github.com/darkaimos/proofmark/rel
 - Arrastra o pega imágenes, capturas de pantalla incluidas.
 - Añade referencias con su DOI, ISBN o número de arXiv.
 - Pulsa `Ctrl+K` para buscar cualquier acción, archivo o sección.
+- Guarda como fragmento lo que repites y escríbelo con una palabra corta *(versión previa)*.
 - Busca y reemplaza en todos los capítulos a la vez.
 - Cambia el nombre de una etiqueta o una cita y se cambia en todos los sitios donde se usa.
 - Déjate notas. Se ven en una lista junto al esquema y nunca salen en el PDF.
@@ -125,6 +128,7 @@ Oscuro, claro, *Consola* y *Neón*. La app está en español y en inglés.
 | `Ctrl+J` | Ver la línea actual en el PDF |
 | `Ctrl+B`, `Ctrl+I`, `Ctrl+M` | Negrita, cursiva, fórmula |
 | `Ctrl+Espacio` | Autocompletar |
+| `Tab` o `Intro` | Aceptar una sugerencia |
 | `Ctrl+F` | Buscar y reemplazar |
 | `Ctrl+Mayús+F` | Buscar y reemplazar en todo el proyecto |
 | `Ctrl+Mayús+N` | Nota para ti |

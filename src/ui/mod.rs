@@ -2,6 +2,7 @@
 
 mod completion;
 mod formula;
+mod fragments;
 mod insert;
 mod logo;
 mod notes;
@@ -32,7 +33,7 @@ actions!(
     [
         Compile, Save, NewDocument, OpenFolder, ExportPdf, CloseTab, NextTab, ShowInPdf, ToggleFiles, TogglePdf, FindAction, SearchProject, SearchClose,
         TableAccept, TableNext, TablePrevious, TableUp, TableDown, TablePaste, EditTable, PaletteUp, PaletteDown, PaletteClose, Bold, Italic, InlineMath,
-        ZoomIn, ZoomOut, Quit, AddNote, RenameName
+        ZoomIn, ZoomOut, Quit, AddNote, RenameName, SaveFragment
     ]
 );
 

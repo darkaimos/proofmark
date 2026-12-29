@@ -43,6 +43,7 @@ use super::welcome::Pick;
 use super::word::Working;
 use super::*;
 use crate::core::complete::Index;
+use crate::core::fragments::{self, Fragment};
 use crate::core::engine::{self, Engine, EngineChoice, Output};
 use crate::core::i18n::{Lang, lang, set_lang, system_lang, t, tf};
 use crate::core::fixes::Fix;
@@ -156,6 +157,7 @@ pub struct Workspace {
     pub(super) working: Option<Working>,
     index: Rc<RefCell<Index>>,
     offered: Offered,
+    pub(super) fragments: Rc<RefCell<Vec<Fragment>>>,
     build: Build,
     pub(super) panel: Panel,
     pub(super) viewer: Entity<Viewer>,
@@ -243,6 +245,7 @@ impl Workspace {
             active: 0,
             index: Rc::default(),
             offered: Rc::default(),
+            fragments: Rc::new(RefCell::new(fragments::load())),
             formulas: Formulas::default(),
             review: Review::default(),
             search: None,
@@ -545,7 +548,7 @@ impl Workspace {
         let crlf = text.contains("\r\n");
         let text: SharedString = normalized(&text).into();
         let saved = text.clone();
-        let provider = Rc::new(LatexCompletion { index: self.index.clone(), offered: self.offered.clone() });
+        let provider = Rc::new(LatexCompletion { index: self.index.clone(), offered: self.offered.clone(), fragments: self.fragments.clone() });
         let wrap = self.settings.soft_wrap;
         let is_tex = !matches!(kind, FileKind::Text | FileKind::Other) || path.extension().is_some_and(|e| e == "sty" || e == "cls");
         let state = cx.new(|cx| {
@@ -2073,6 +2076,8 @@ impl Workspace {
                     .item(item(t("Código"), IconName::Code, |this, window, cx| {
                         this.insert(Snippet::Wrap("\\texttt{", "}"), window, cx)
                     }))
+                    .separator()
+                    .item(item(t("Fragmentos propios…"), IconName::TextQuote, |this, window, cx| this.open_fragments(window, cx)))
             });
 
         let insert = |snippet: Snippet| {
@@ -2726,6 +2731,59 @@ impl Workspace {
     }
 
     /// El idioma del corrector, a la vista y a un clic.
+    /// Las palabras escritas y, si se ha puesto un objetivo, cuánto falta.
+    fn word_count(&self, cx: &Context<Self>) -> impl IntoElement + use<> {
+        let theme = cx.theme();
+        let goal = self.docs.get(self.active).and_then(|d| self.settings.goals.get(&d.path)).copied();
+        let (label, hint) = match goal {
+            None => (plural(self.words, "{} palabra", "{} palabras"), t("Poner un objetivo de palabras").to_string()),
+            Some(goal) => {
+                let hint = match goal.cmp(&self.words) {
+                    std::cmp::Ordering::Greater => plural(goal - self.words, "Falta {} palabra", "Faltan {} palabras"),
+                    std::cmp::Ordering::Equal => t("Objetivo cumplido").to_string(),
+                    std::cmp::Ordering::Less => plural(self.words - goal, "Te pasas en {} palabra", "Te pasas en {} palabras"),
+                };
+                (tf("{} de {} palabras", &[&self.words, &goal]), hint)
+            }
+        };
+        h_flex()
+            .id("palabras")
+            .px_1()
+            .gap_2()
+            .rounded(theme.radius)
+            .cursor_pointer()
+            .hover(|s| s.bg(theme.accent))
+            .when_some(goal, |this, goal| {
+                let done = (self.words as f32 / goal as f32).min(1.0);
+                let color = if self.words >= goal { theme.success } else { theme.primary };
+                this.child(div().w(px(56.)).h(px(4.)).rounded_full().bg(theme.border).child(div().h_full().w(relative(done)).rounded_full().bg(color)))
+            })
+            .child(label)
+            .tooltip(move |window, cx| Tooltip::new(hint.clone()).build(window, cx))
+            .on_click(cx.listener(|this, _, window, cx| this.ask_goal(window, cx)))
+    }
+
+    pub(super) fn ask_goal(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(path) = self.docs.get(self.active).map(|d| d.path.clone()) else { return };
+        let current = self.settings.goals.get(&path).map(usize::to_string).unwrap_or_default();
+        self.ask_name(
+            t("¿Cuántas palabras quieres escribir? (en blanco, sin objetivo)"),
+            &current,
+            |text| if parse_goal(text).is_some() { Ok(text) } else { Err(t("Escribe un número, por ejemplo 3000.")) },
+            move |this, text, _, cx| {
+                match parse_goal(text) {
+                    Some(goal) if goal > 0 => this.settings.goals.insert(path.clone(), goal),
+                    _ => this.settings.goals.remove(&path),
+                };
+                this.settings.save();
+                cx.notify();
+                Ok(())
+            },
+            window,
+            cx,
+        );
+    }
+
     fn spelling_menu(&self, cx: &Context<Self>) -> impl IntoElement + use<> {
         let weak = cx.entity().downgrade();
         let current = self.settings.spelling;
@@ -2784,9 +2842,6 @@ impl Workspace {
     fn render_status(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.theme().clone();
         let (errors, warnings) = (self.count(Severity::Error), self.count(Severity::Warning));
-        let plural = |n: usize, one: &'static str, many: &'static str| tf(if n == 1 { one } else { many }, &[&n]);
-        // Para la prueba de traducciones: t("{} error") t("{} errores") t("{} aviso") t("{} avisos")
-        // t("{} palabra") t("{} palabras")
         let (icon, color, text) = if self.engine.is_none() {
             (IconName::CircleAlert, theme.warning, t("Falta el motor de LaTeX").to_string())
         } else if self.build.cancel.is_some() {
@@ -2850,7 +2905,7 @@ impl Workspace {
                     })),
             )
             .child(self.spelling_menu(cx))
-            .child(plural(self.words, "{} palabra", "{} palabras"))
+            .child(self.word_count(cx))
             .when_some(cursor, |this, c| this.child(tf("Línea {}, columna {}", &[&(c.line + 1), &(c.character + 1)])))
     }
 }
@@ -2964,7 +3019,22 @@ fn editor_menu(mut menu: NativeMenu, state: &Entity<EditorState>, bib: bool, cx:
         .menu_with_disabled(t("Copiar"), nothing, Box::new(Copy))
         .menu(t("Pegar"), Box::new(Paste))
         .separator()
+        .menu_with_disabled(t("Guardar como fragmento…"), nothing || bib, Box::new(SaveFragment))
+        .separator()
         .menu(t("Seleccionar todo"), Box::new(SelectAll))
+}
+
+// Para la prueba de traducciones: t("{} error") t("{} errores") t("{} aviso") t("{} avisos")
+// t("{} palabra") t("{} palabras") t("Falta {} palabra") t("Faltan {} palabras")
+// t("Te pasas en {} palabra") t("Te pasas en {} palabras")
+fn plural(n: usize, one: &'static str, many: &'static str) -> String {
+    tf(if n == 1 { one } else { many }, &[&n])
+}
+
+/// «3.000», «3,000» y «3 000» son lo mismo; en blanco es cero.
+fn parse_goal(text: &str) -> Option<usize> {
+    let digits: String = text.chars().filter(|c| !c.is_whitespace() && !matches!(c, '.' | ',')).collect();
+    if digits.is_empty() { Some(0) } else { digits.parse().ok().filter(|n| *n < 10_000_000) }
 }
 
 fn normalized(text: &str) -> String {
@@ -3042,6 +3112,15 @@ impl Render for Workspace {
             }))
             .on_action(cx.listener(|this, _: &EditTable, window, cx| this.edit_table(window, cx)))
             .on_action(cx.listener(|this, _: &AddNote, window, cx| this.add_note(window, cx)))
+            // Tab también acepta la sugerencia, como en otros editores.
+            .capture_action(cx.listener(|this, _: &gpui_component::input::IndentInline, window, cx| {
+                let Some(state) = this.docs.get(this.active).map(|d| d.state.clone()) else { return };
+                let enter = Box::new(gpui_component::input::Enter { secondary: false, shift: false });
+                if state.focus_handle(cx).is_focused(window) && state.update(cx, |state, cx| state.route_overlay_action(enter, window, cx)) {
+                    cx.stop_propagation();
+                }
+            }))
+            .on_action(cx.listener(|this, _: &SaveFragment, window, cx| this.open_fragments(window, cx)))
             .on_action(cx.listener(|this, _: &RenameName, window, cx| this.rename_name(window, cx)))
             .on_action(cx.listener(|this, _: &FindAction, window, cx| this.toggle_palette(window, cx)))
             .on_action(cx.listener(|this, _: &SearchProject, window, cx| this.open_search(window, cx)))

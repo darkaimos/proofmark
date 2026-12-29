@@ -149,6 +149,12 @@ impl Workspace {
             add(IconName::SquareSigma, t("Ecuación centrada").into(), "formula math", group, None, block("\\begin{equation}\n  |\n\\end{equation}"));
             add(IconName::Bold, t("Negrita").into(), "bold", group, Some(Box::new(Bold)), wrap("\\textbf{", "}"));
             add(IconName::Italic, t("Cursiva").into(), "italic", group, Some(Box::new(Italic)), wrap("\\textit{", "}"));
+            add(IconName::TextQuote, t("Fragmentos propios…").into(), "atajo palabra texto guardar snippet shortcut", group, None, Rc::new(|this, w, cx| this.open_fragments(w, cx)));
+            for fragment in self.fragments.borrow().iter() {
+                let text = fragment.text.clone();
+                let label = format!("{} — {}", fragment.word, fragment.summary());
+                add(IconName::TextQuote, label.into(), "fragmento snippet", group, None, Rc::new(move |this, w, cx| this.insert(Snippet::Text(text.clone()), w, cx)));
+            }
             add(IconName::Code, t("Código").into(), "monospace texttt", group, None, wrap("\\texttt{", "}"));
         }
         if let Some(project) = &self.project {
@@ -160,6 +166,7 @@ impl Workspace {
             add(IconName::Download, t("Exportar PDF…").into(), "guardar descargar save", group, Some(Box::new(ExportPdf)), Rc::new(|this, w, cx| this.export(w, cx)));
             add(IconName::LayoutTemplate, t("Guardar como plantilla…").into(), "modelo reutilizar template save", group, None, Rc::new(|this, w, cx| this.save_template(w, cx)));
             add(IconName::FileOutput, t("Exportar a Word…").into(), "docx guardar documento save export", group, None, Rc::new(|this, w, cx| this.export_word(w, cx)));
+            add(IconName::Target, t("Objetivo de palabras…").into(), "meta contar limite word goal count limit", group, None, Rc::new(|this, w, cx| this.ask_goal(w, cx)));
             add(IconName::ScanSearch, t("Ver esta línea en el PDF").into(), "ir saltar jump", group, Some(Box::new(ShowInPdf)), Rc::new(|this, w, cx| this.show_in_pdf(w, cx)));
             add(IconName::RotateCcwClock, t("Versiones anteriores").into(), "historial recuperar deshacer cambios marcados tutor comparar history restore changes diff", group, None, Rc::new(|this, w, cx| this.show_past(w, cx)));
             let root = project.root.clone();

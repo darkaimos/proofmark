@@ -12,6 +12,7 @@ use gpui_component::input::{
 use lsp_types::{CompletionContext, CompletionItem, CompletionResponse, CompletionTextEdit, Range, TextEdit};
 
 use crate::core::complete::{Index, suggest};
+use crate::core::fragments::{self, Fragment};
 
 pub const LANGUAGE: &str = "latex";
 
@@ -45,6 +46,7 @@ pub type Offered = Rc<RefCell<Vec<(String, usize)>>>;
 pub struct LatexCompletion {
     pub index: Rc<RefCell<Index>>,
     pub offered: Offered,
+    pub fragments: Rc<RefCell<Vec<Fragment>>>,
 }
 
 impl CompletionProvider for LatexCompletion {
@@ -57,7 +59,8 @@ impl CompletionProvider for LatexCompletion {
         _: &mut App,
     ) -> Task<Result<CompletionResponse>> {
         let source = text.to_string();
-        let items = match suggest(&source, offset, &self.index.borrow()) {
+        let found = suggest(&source, offset, &self.index.borrow()).or_else(|| fragments::suggest(&source, offset, &self.fragments.borrow()));
+        let items = match found {
             Some((start, items)) => {
                 *self.offered.borrow_mut() =
                     items.iter().filter(|i| i.caret_back > 0).map(|i| (i.insert.clone(), i.caret_back)).collect();

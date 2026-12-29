@@ -1,5 +1,8 @@
 //! Pantalla inicial: elegir plantilla, abrir una carpeta o seguir con algo reciente.
 
+use std::path::PathBuf;
+use std::time::Duration;
+
 use gpui::prelude::FluentBuilder as _;
 use gpui::*;
 use gpui_component::button::{Button, ButtonVariants as _};
@@ -65,18 +68,55 @@ impl Workspace {
             &name,
             project::valid_name,
             move |this, name, window, cx| {
-                own.save(&root, name).map_err(|error| match error.kind() {
-                    std::io::ErrorKind::AlreadyExists => tf("Ya tienes una plantilla llamada «{}». Usa otro nombre o quita antes la otra en la pantalla de inicio.", &[&name]),
-                    std::io::ErrorKind::FileTooLarge => tf("El proyecto ocupa más de {} MB. Quita los archivos grandes y prueba otra vez.", &[&MAX_MB]),
-                    _ => tf("No se pudo guardar: {}", &[&error]),
-                })?;
-                this.refresh_templates(cx);
-                window.push_notification(Notification::success(t("Plantilla guardada. La tienes la primera en la pantalla de inicio.")), cx);
+                match own.save(&root, name) {
+                    Ok(()) => this.template_saved(window, cx),
+                    Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => this.replace_template(root.clone(), name.to_string(), window, cx),
+                    Err(error) if error.kind() == std::io::ErrorKind::FileTooLarge => {
+                        return Err(tf("El proyecto ocupa más de {} MB. Quita los archivos grandes y prueba otra vez.", &[&MAX_MB]));
+                    }
+                    Err(error) => return Err(tf("No se pudo guardar: {}", &[&error])),
+                }
                 Ok(())
             },
             window,
             cx,
         );
+    }
+
+    fn template_saved(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.refresh_templates(cx);
+        window.push_notification(Notification::success(t("Plantilla guardada. La tienes la primera en la pantalla de inicio.")), cx);
+    }
+
+    fn replace_template(&mut self, root: PathBuf, name: String, window: &mut Window, cx: &mut Context<Self>) {
+        // Se espera a que se suelte el Intro del nombre, que si no aceptaría también esta pregunta.
+        cx.spawn_in(window, async move |weak, cx| {
+            let _ = weak.update_in(cx, |this, window, cx| this.back_to_editor(window, cx));
+            cx.background_executor().timer(Duration::from_millis(400)).await;
+            let _ = cx.update(|window, cx| window.open_alert_dialog(cx, move |alert, _, _| {
+                let (weak, root, name) = (weak.clone(), root.clone(), name.clone());
+                alert
+                    .title(tf("Ya tienes una plantilla llamada «{}»", &[&name]))
+                    .description(t("Puedes cambiarla por este proyecto. La anterior va a la papelera."))
+                    .confirm()
+                    .ok_text(t("Cambiarla"))
+                    .cancel_text(t("Cancelar"))
+                    .on_ok(move |_, window, cx| {
+                        let _ = weak.update(cx, |this, cx| {
+                            let Some(own) = OwnTemplates::of_user() else { return };
+                            match own.replace(&root, &name) {
+                                Ok(()) => this.template_saved(window, cx),
+                                Err(error) => {
+                                    this.refresh_templates(cx);
+                                    this.error(tf("No se pudo guardar: {}", &[&error]), window, cx);
+                                }
+                            }
+                        });
+                        true
+                    })
+            }));
+        })
+        .detach();
     }
 
     fn remove_template(&mut self, name: String, window: &mut Window, cx: &mut Context<Self>) {

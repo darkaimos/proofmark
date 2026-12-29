@@ -5,6 +5,7 @@ pub mod complete;
 pub mod diagnose;
 pub mod engine;
 pub mod fixes;
+pub mod fragments;
 pub mod history;
 pub mod i18n;
 pub mod import;

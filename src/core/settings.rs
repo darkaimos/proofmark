@@ -1,5 +1,6 @@
 //! Preferencias que se recuerdan entre sesiones.
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
@@ -39,6 +40,8 @@ pub struct Settings {
     pub latest_version: Option<String>,
     pub skipped_version: Option<String>,
     pub recent: Vec<PathBuf>,
+    /// Cuántas palabras se quieren escribir en cada documento.
+    pub goals: BTreeMap<PathBuf, usize>,
 }
 
 impl Default for Settings {
@@ -60,6 +63,7 @@ impl Default for Settings {
             latest_version: None,
             skipped_version: None,
             recent: Vec::new(),
+            goals: BTreeMap::new(),
         }
     }
 }
@@ -80,6 +84,7 @@ impl Settings {
             .unwrap_or_default();
         settings.font_size = settings.font_size.clamp(9.0, 32.0);
         settings.recent.retain(|p| p.is_dir());
+        settings.goals.retain(|p, _| p.is_file());
         settings
     }
 

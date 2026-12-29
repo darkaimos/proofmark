@@ -25,6 +25,8 @@ A free, open source desktop editor. No account, no limits, no LaTeX to install f
 **In preview, coming in 0.4**
 - A PDF with your changes marked, to show whoever reviews your work.
 - Your own templates: save any project as a template, such as the one your university asks for.
+- Your own snippets: type a short word and it turns into the text or code you saved for it.
+- A word goal for each document, with your progress always in sight.
 
 You can already [try the preview](https://github.com/darkaimos/proofmark/releases).
 
@@ -80,6 +82,7 @@ You can already [try the preview](https://github.com/darkaimos/proofmark/release
 - Drop or paste images, screenshots included.
 - Add references by DOI, ISBN or arXiv number.
 - Press `Ctrl+K` to find any action, file or section.
+- Save the text you repeat as a snippet, and write it with a short word *(preview)*.
 - Search and replace across every chapter at once.
 - Rename a label or a citation, and it changes everywhere it's used.
 - Leave notes to yourself. They're listed next to the outline and never show in the PDF.
@@ -124,6 +127,7 @@ Dark, light, *Console* and *Neon*. The app itself is in English and Spanish.
 | `Ctrl+J` | Show the current line in the PDF |
 | `Ctrl+B`, `Ctrl+I`, `Ctrl+M` | Bold, italic, formula |
 | `Ctrl+Space` | Autocomplete |
+| `Tab` or `Enter` | Accept a suggestion |
 | `Ctrl+F` | Find and replace |
 | `Ctrl+Shift+F` | Find and replace in the whole project |
 | `Ctrl+Shift+N` | Note to self |

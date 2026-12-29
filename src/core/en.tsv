@@ -657,8 +657,37 @@ Guardar como plantilla…	Save as template…
 Guardar como plantilla	Save as template
 Plantilla tuya	Your template
 Quitar esta plantilla	Remove this template
-Ya tienes una plantilla llamada «{}». Usa otro nombre o quita antes la otra en la pantalla de inicio.	You already have a template called “{}”. Use another name or first remove the other one on the start screen.
 El proyecto ocupa más de {} MB. Quita los archivos grandes y prueba otra vez.	The project takes up more than {} MB. Remove the large files and try again.
 Plantilla guardada. La tienes la primera en la pantalla de inicio.	Template saved. It's at the top of the start screen.
 ¿Quitar la plantilla «{}»?	Remove the template “{}”?
 Va a la papelera del sistema. Los documentos que hiciste con ella no cambian.	It goes to the system's recycle bin. The documents you made from it don't change.
+Ya tienes una plantilla llamada «{}»	You already have a template called “{}”
+Puedes cambiarla por este proyecto. La anterior va a la papelera.	You can replace it with this project. The old one goes to the recycle bin.
+Cambiarla	Replace it
+Fragmentos propios	Your snippets
+Fragmentos propios…	Your snippets…
+Guardar como fragmento…	Save as snippet…
+Insertar en el texto	Insert into the text
+firma	signature
+El texto o el código LaTeX que se escribirá	The text or LaTeX code to be written
+La palabra tiene que ser una sola, de letras o números, y con dos o más.	The word must be a single one, made of two or more letters or digits.
+Ya hay un fragmento con la palabra «{}».	There is already a snippet with the word “{}”.
+Falta el texto que se escribirá.	The text to be written is missing.
+Nuevo	New
+Palabra	Word
+Texto	Text
+Borrar este fragmento	Delete this snippet
+Escríbela en el documento y pulsa Intro o Tab para cambiarla por el texto.	Type it in the document and press Enter or Tab to turn it into the text.
+Pon @@ donde quieras que quede el cursor.	Put @@ where you want the cursor to end up.
+Objetivo de palabras…	Word goal…
+Poner un objetivo de palabras	Set a word goal
+Falta {} palabra	{} word to go
+Faltan {} palabras	{} words to go
+Objetivo cumplido	Goal reached
+Te pasas en {} palabra	{} word over
+Te pasas en {} palabras	{} words over
+{} de {} palabras	{} of {} words
+¿Cuántas palabras quieres escribir? (en blanco, sin objetivo)	How many words do you want to write? (blank for no goal)
+Escribe un número, por ejemplo 3000.	Type a number, for example 3000.
+Guardar	Save
+¿Borrarlo?	Delete it?
