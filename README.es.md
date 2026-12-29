@@ -22,13 +22,11 @@ Un editor de escritorio, libre y gratuito. Sin cuenta, sin límites y sin instal
 
 ## Novedades
 
-**En versión previa, llega con la 0.4**
+**0.4**
 - Un PDF con tus cambios marcados, para enseñárselo a quien te revisa.
 - Tus propias plantillas: guarda cualquier proyecto como plantilla, por ejemplo la que pide tu universidad.
 - Tus propios fragmentos: escribe una palabra corta y se cambia por el texto o el código que guardaste.
 - Un objetivo de palabras para cada documento, con lo que llevas siempre a la vista.
-
-Ya puedes [probar la versión previa](https://github.com/darkaimos/proofmark/releases).
 
 **0.3**
 - Abre un documento de Word o LibreOffice como LaTeX, y guarda tu trabajo como documento de Word.
@@ -83,7 +81,7 @@ Ya puedes [probar la versión previa](https://github.com/darkaimos/proofmark/rel
 - Arrastra o pega imágenes, capturas de pantalla incluidas.
 - Añade referencias con su DOI, ISBN o número de arXiv.
 - Pulsa `Ctrl+K` para buscar cualquier acción, archivo o sección.
-- Guarda como fragmento lo que repites y escríbelo con una palabra corta *(versión previa)*.
+- Guarda como fragmento lo que repites y escríbelo con una palabra corta.
 - Busca y reemplaza en todos los capítulos a la vez.
 - Cambia el nombre de una etiqueta o una cita y se cambia en todos los sitios donde se usa.
 - Déjate notas. Se ven en una lista junto al esquema y nunca salen en el PDF.
@@ -103,7 +101,7 @@ Ya puedes [probar la versión previa](https://github.com/darkaimos/proofmark/rel
 **Tener tu trabajo a salvo, y tuyo**
 - Tus documentos son archivos normales en tu equipo, que cualquier otro editor puede abrir.
 - Se guarda una versión cada pocos minutos: puedes ver qué ha cambiado y volver atrás.
-- Saca un PDF que marca lo añadido y lo quitado desde cualquiera de esas versiones *(versión previa)*.
+- Saca un PDF que marca lo añadido y lo quitado desde cualquiera de esas versiones.
 - Con doble clic en el PDF vas a ese punto del código.
 
 | Editor de tablas | Buscador de acciones |

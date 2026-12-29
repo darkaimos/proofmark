@@ -286,6 +286,9 @@ fn explain(message: &str, command: Option<&str>) -> Option<String> {
             ),
             None => t("Hay una orden que LaTeX no conoce: revisa si está bien escrita o si falta un paquete.").into(),
         }
+    } else if has("allowed only in math mode") {
+        let name = message.split_whitespace().find(|w| w.starts_with('\\')).unwrap_or("\\…");
+        tf("{} solo funciona dentro de una fórmula. Ponlo entre $…$.", &[&name])
     } else if has("Missing $ inserted") {
         t("Hay un símbolo matemático fuera de una fórmula. Ponlo entre $…$.").into()
     } else if has("File") && has("not found") {
@@ -422,6 +425,8 @@ mod tests {
 
     #[test]
     fn windows_paths_keep_the_drive() {
+        let math = explain("LaTeX Error: \\mathbf allowed only in math mode.", None);
+        assert!(math.is_some_and(|m| m.starts_with("\\mathbf ")));
         let issues = parse_in("C:/Users/ana/doc/main.tex:12: Missing $ inserted.\n");
         assert_eq!(issues[0].line, Some(12));
         assert!(issues[0].file.as_ref().unwrap().to_string_lossy().contains("C:/Users/ana"));

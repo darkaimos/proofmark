@@ -22,13 +22,11 @@ A free, open source desktop editor. No account, no limits, no LaTeX to install f
 
 ## What's new
 
-**In preview, coming in 0.4**
+**0.4**
 - A PDF with your changes marked, to show whoever reviews your work.
 - Your own templates: save any project as a template, such as the one your university asks for.
 - Your own snippets: type a short word and it turns into the text or code you saved for it.
 - A word goal for each document, with your progress always in sight.
-
-You can already [try the preview](https://github.com/darkaimos/proofmark/releases).
 
 **0.3**
 - Open a Word or LibreOffice document as LaTeX, and save your work as a Word document.
@@ -82,7 +80,7 @@ You can already [try the preview](https://github.com/darkaimos/proofmark/release
 - Drop or paste images, screenshots included.
 - Add references by DOI, ISBN or arXiv number.
 - Press `Ctrl+K` to find any action, file or section.
-- Save the text you repeat as a snippet, and write it with a short word *(preview)*.
+- Save the text you repeat as a snippet, and write it with a short word.
 - Search and replace across every chapter at once.
 - Rename a label or a citation, and it changes everywhere it's used.
 - Leave notes to yourself. They're listed next to the outline and never show in the PDF.
@@ -102,7 +100,7 @@ You can already [try the preview](https://github.com/darkaimos/proofmark/release
 **Keep your work safe and yours**
 - Your documents are ordinary files on your computer, which any other editor can open.
 - Earlier versions are saved every few minutes, so you can see what changed and go back.
-- Make a PDF that marks what you've added and removed since any of those versions *(preview)*.
+- Make a PDF that marks what you've added and removed since any of those versions.
 - Double-click the PDF to jump to that point in the code.
 
 | Table editor | Action finder |

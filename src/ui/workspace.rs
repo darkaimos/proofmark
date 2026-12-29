@@ -206,6 +206,7 @@ impl Workspace {
                 }
                 _ => {}
             }),
+            cx.on_focus_lost(window, |this, window, cx| this.take_keyboard(window, cx)),
             cx.observe_window_activation(window, |this, window, cx| {
                 if window.is_window_active() {
                     this.check_disk(window, cx);
@@ -276,6 +277,11 @@ impl Workspace {
         };
         this.watch_disk(window, cx);
         this.look_for_update(cx);
+        cx.defer_in(window, |this, window, cx| {
+            if window.focused(cx).is_none() {
+                this.take_keyboard(window, cx);
+            }
+        });
         if let Some(path) = open {
             if path.extension().is_some_and(|e| e.eq_ignore_ascii_case("zip")) || word::readable(&path) {
                 // La ventana todavía se está creando.
@@ -863,6 +869,14 @@ impl Workspace {
         window.defer(cx, move |window, cx| {
             window.defer(cx, move |window, cx| state.update(cx, |state, cx| state.focus(window, cx)));
         });
+    }
+
+    /// Los atajos solo llegan si algo tiene el teclado: cuando se queda sin dueño, vuelve a lo que se está escribiendo.
+    fn take_keyboard(&self, window: &mut Window, cx: &mut Context<Self>) {
+        match self.docs.get(self.active) {
+            Some(doc) => doc.state.update(cx, |state, cx| state.focus(window, cx)),
+            None => self.name_input.update(cx, |input, cx| input.focus(window, cx)),
+        }
     }
 
     pub(super) fn text_of(&self, path: &Path, cx: &App) -> Option<String> {

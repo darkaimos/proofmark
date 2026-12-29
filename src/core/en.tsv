@@ -691,3 +691,4 @@ Te pasas en {} palabras	{} words over
 Escribe un número, por ejemplo 3000.	Type a number, for example 3000.
 Guardar	Save
 ¿Borrarlo?	Delete it?
+{} solo funciona dentro de una fórmula. Ponlo entre $…$.	{} only works inside a formula. Put it between $…$.
